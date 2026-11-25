@@ -1,0 +1,81 @@
+# Video Panorama and Tracklets
+
+Build person tracklets and a planar mosaic from a single video. Bring your own tracklet observations or generate them with a YOLO person detector and BoT-SORT. The mosaic pipeline uses the tracklet boxes to mask people, selects camera keyframes based on measured motion, reconstructs camera poses and sparse scene structure in COLMAP, then projects the original keyframes onto a fitted plane.
+
+Inputs and output paths are arguments. Use overlapping views with a mostly static, textured background and enough camera motion for reconstruction. Coverage and geometric quality depend on the recording. Monocular reconstructions have arbitrary scale, and disconnected models have separate coordinate systems. Each stage writes a review and stops.
+
+## Setup
+
+Use Python 3.10 or later and put `ffmpeg` and `ffprobe` on `PATH`. FFmpeg must support `-fps_mode`. Linux installations of OpenCV may also need the system OpenGL library.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[sfm]'
+```
+
+COLMAP uses the [official vocabulary tree](https://github.com/colmap/colmap/releases/download/3.11.1/vocab_tree_faiss_flickr100K_words256K.bin). Pass the local path with `--vocab-tree`. The stage checks its SHA-256 against the pinned digest `96ca8ec8ea60b1f73465aaf2c401fd3b3ca75cdba2d3c50d6a2f6f760f275ddc`.
+
+## Prepare the video and person tracklets
+
+If you have tracklets, supply one observation per line. Each row uses a one-based frame number in decoded presentation order, the frame's actual presentation timestamp in seconds, a box in unrotated source pixels, and the original tracklet ID. `confidence`, `label`, and `trajectory_id` are optional. `trajectory_id`, when supplied, preserves an upstream association without replacing `tracklet_id`.
+
+```json
+{"frame_id": 1, "timestamp_seconds": 0.0, "bbox_xywh": [120, 60, 20, 34], "tracklet_id": "track_001", "confidence": 0.91}
+```
+
+```bash
+video-panorama prepare --video "$VIDEO" --tracklets "$TRACKLETS" --output "$RUN"
+```
+
+For a saved Re-ID export with `source_video_frame`, `source_video_pts_seconds`, and `bbox_xywh_pixels`, add `--tracklet-format legacy`. `--allow-trailing-tracklets` is intended for a verified prefix cut with unchanged timestamps. It counts and drops rows beyond the clip. A trim that changes the first frame or rebases timestamps requires an explicit mapping before import.
+
+To generate tracklets from a new clip, install the tracking extra and supply local model checkpoints. Choose a detector trained for the capture domain. The backend expects COCO person class `0` and a BoxMOT-compatible appearance checkpoint. Device defaults to CPU. A compatible PyTorch/CUDA install is needed for `--device cuda:0`.
+
+```bash
+python -m pip install -e '.[sfm,tracking]'
+video-panorama prepare --video "$VIDEO" --detector-weights "$DETECTOR" \
+  --reid-weights "$REID_MODEL" --device cpu --output "$RUN"
+```
+
+Open `tracklets/review/review.html` inside the run. It shows exact-frame samples, box overlays, retained tracklet IDs, and import coverage. `tracklets/observations.jsonl` is the normalized observation stream and `tracklets/manifest.json` records its provenance and the frame index hash.
+
+## Build and review the mosaic
+
+Run one line at a time. Inspect the report printed by each stage before issuing the next approval. Preprocessing uses a fixed set of candidates and selects automatically from their measured results. An inconclusive review stops the pipeline.
+
+```bash
+video-panorama approve --run "$RUN" --stage index
+video-panorama mosaic --run "$RUN" --stage preprocessing
+video-panorama approve --run "$RUN" --stage preprocessing
+video-panorama mosaic --run "$RUN" --stage keyframes
+video-panorama approve --run "$RUN" --stage tracking
+video-panorama mosaic --run "$RUN" --stage colmap --vocab-tree "$VOCAB_TREE"
+video-panorama approve --run "$RUN" --stage colmap
+video-panorama mosaic --run "$RUN" --stage plane
+```
+
+`keyframes` tracks camera motion and selects frames for reconstruction. Person tracklets were produced in `prepare`. `colmap` performs feature extraction and sequential plus vocabulary retrieval matching on the selected frames, then saves the sparse models and a registration review. `plane` writes a provisional mosaic and projected keyframe footprints. Each run is independent. A new input or a changed configuration should use a new output directory.
+
+| Review | Path inside the run |
+| --- | --- |
+| Input and person tracklets | `tracklets/review/review.html` |
+| Feature preprocessing | `reviews/preprocessing/review.html` |
+| Camera keyframes | `tracking/tracking/review.html` |
+| Sparse reconstruction | `sfm/colmap/review.html` |
+| Plane mosaic | `projection/plane/review.html` |
+
+The preserved keyframe explorer can be launched for a freshly generated plane with `video-mosaic-explorer`. It serves locally and accepts `--frame-field frame_id --timestamp-field timestamp_seconds --box-field bbox_xywh --id-field tracklet_id` for the normalized JSONL. Archived runs can reference their original absolute paths, which need to resolve when reopening their frozen evidence.
+
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| `thermal_mosaic/` | Video intake, tracking adapter, existing geometry pipeline, and report tools |
+| `tests/` | Existing unit and synthetic integration checks |
+| `benchmarks/` | Solver benchmarks |
+| [`docs/mosaic-method.md`](docs/mosaic-method.md) | Geometry, selection rules, masks, and validation details |
+
+Run the tests with `python -m unittest discover -s tests`. Keep datasets, model weights, vocabulary files, and generated work under an ignored folder or outside the repo.
+
+The current map connects registered camera keyframes to the mosaic. Localization of the remaining frames, spatial tracklet grouping, and a group inspection UI are the next stages.
