@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "video-mosaic-pipeline"
-version = "0.7.0"
+version = "0.7.1"
 description = "Person tracklets and a review-gated COLMAP panorama from video"
 requires-python = ">=3.10"
-dependencies = ["numpy>=1.24", "opencv-python>=4.8", "Pillow>=9", "scipy>=1.10"]
+dependencies = ["numpy>=1.24", "opencv-python-headless>=4.8", "Pillow>=9", "scipy>=1.10"]
 
 [project.optional-dependencies]
 sfm = ["pycolmap==4.2.1"]
-tracking = ["av>=14", "boxmot==25.0.0", "ultralytics==8.4.174"]
+tracking = ["torch==2.11.0", "torchvision==0.26.0", "transformers==5.6.2", "accelerate==1.13.0"]
 
 [project.scripts]
 video-panorama = "thermal_mosaic.workflow:main"
@@ -20,4 +20,4 @@ video-mosaic-sfm-review = "thermal_mosaic.sfm_review:main"
 video-mosaic-explorer = "thermal_mosaic.map_explorer:main"
 
 [tool.setuptools.packages.find]
-include = ["thermal_mosaic*"]
+include = ["thermal_mosaic*", "reid_pipeline*"]

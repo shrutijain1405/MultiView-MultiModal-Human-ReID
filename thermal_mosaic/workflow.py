@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-import sys
 from tempfile import TemporaryDirectory
 
 from . import cli
@@ -48,17 +47,21 @@ def prepare(args):
     if not video.is_file():
         raise ValueError('--video must be a regular video file.')
     supplied = args.tracklets.expanduser().resolve(strict=True) if args.tracklets else None
+    hybrid = None
     if supplied is not None:
-        if not supplied.is_file() or args.reid_weights is not None:
-            raise ValueError('Provide a tracklet JSONL without detector or Re-ID weights.')
-    elif args.reid_weights is None:
-        raise ValueError('Tracker mode requires both --detector-weights and --reid-weights.')
-    elif args.allow_trailing_tracklets or args.tracklet_format != 'canonical':
-        raise ValueError('Tracklet import options apply only to --tracklets.')
-    if supplied is None:
-        for weights in (args.detector_weights, args.reid_weights):
-            if not weights.expanduser().is_file():
-                raise ValueError(f'Provide a local checkpoint file: {weights}')
+        if not supplied.is_file():
+            raise ValueError('--tracklets must point to a JSONL file.')
+        if any(value is not None for value in (args.sam_model, args.device, args.dtype, args.prompt_file)):
+            raise ValueError('Qwen + SAM3 inference options apply only to --qwen-model.')
+    else:
+        from .hybrid_tracking import configure
+
+        if args.sam_model is None:
+            raise ValueError('Tracking requires both --qwen-model and --sam-model.')
+        if args.allow_trailing_tracklets or args.tracklet_format != 'canonical':
+            raise ValueError('Tracklet import options apply only to --tracklets.')
+        hybrid = configure(video, args.qwen_model, args.sam_model, device=args.device,
+                           dtype=args.dtype, prompt_file=args.prompt_file)
 
     run = args.output.expanduser().resolve()
     run.mkdir(parents=True, exist_ok=False)
@@ -70,15 +73,16 @@ def prepare(args):
         bundle = Path(staging) / 'tracklets'
         bundle.mkdir()
         source = supplied
+        input_format = args.tracklet_format
         generation = None
-        if supplied is None:
-            from .person_tracker import generate_tracklets
+        if hybrid is not None:
+            from .hybrid_tracking import generate_tracklets
 
-            source = bundle / 'generated.jsonl'
-            generation = generate_tracklets(video, index, source, detector_weights=args.detector_weights,
-                                            reid_weights=args.reid_weights, device=args.device,
-                                            threads=args.threads)
-        normalized = normalize_predictions(source, index_path, *TRACKLET_FIELDS[args.tracklet_format],
+            config, versions = hybrid
+            source, generation = generate_tracklets(index, bundle / 'hybrid', config=config, versions=versions,
+                                                    ffmpeg=args.ffmpeg, threads=args.threads)
+            input_format = 'legacy'
+        normalized = normalize_predictions(source, index_path, *TRACKLET_FIELDS[input_format],
                                            id_field='tracklet_id', preserve_trajectory_id=True)
         audit = normalized['audit']
         if audit['excluded_before_index_rows'] or (audit['excluded_after_index_rows'] and not args.allow_trailing_tracklets):
@@ -92,7 +96,7 @@ def prepare(args):
         verify_identity(index['source_identity'])
         source_identity = normalized['source']
         if supplied is None:
-            source_identity = {**source_identity, 'path': source.name, 'path_relative_to': 'tracklets'}
+            source_identity = {**source_identity, 'path': str(source.relative_to(bundle)), 'path_relative_to': 'tracklets'}
         manifest = {
             'schema_version': 1,
             'status': 'complete',
@@ -161,9 +165,12 @@ def parser():
     intake.add_argument('--output', type=Path, required=True)
     source = intake.add_mutually_exclusive_group(required=True)
     source.add_argument('--tracklets', type=Path, help='Existing person observations, one JSON object per line.')
-    source.add_argument('--detector-weights', type=Path, help='Local YOLO checkpoint for COCO class 0 (person).')
-    intake.add_argument('--reid-weights', type=Path, help='Local BoxMOT appearance checkpoint for tracker mode.')
-    intake.add_argument('--device', default='cpu', help='cpu or cuda:N for tracker mode.')
+    source.add_argument('--qwen-model', type=Path, help='Local Qwen3-VL-8B-Instruct model snapshot.')
+    intake.add_argument('--sam-model', type=Path, help='Local SAM3 model snapshot used with --qwen-model.')
+    intake.add_argument('--device', help='cpu or cuda:N for Qwen + SAM3. Default: cuda:0.')
+    intake.add_argument('--dtype', choices=['float32', 'float16', 'bfloat16'],
+                        help='Tracking precision. Default: bfloat16 on CUDA, float32 on CPU.')
+    intake.add_argument('--prompt-file', type=Path, help='Optional grounding prompt with normalized-1000 XYXY JSON output.')
     intake.add_argument('--tracklet-format', choices=TRACKLET_FIELDS, default='canonical')
     intake.add_argument('--allow-trailing-tracklets', action='store_true', help='Discard and count observations after a verified prefix clip.')
     intake.add_argument('--ffprobe', default='ffprobe')

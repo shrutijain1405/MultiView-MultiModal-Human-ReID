@@ -1,2 +1,2 @@
 """Portable, review-gated video diagnostics and keyframe alignment."""
-__version__ = "0.7.0"
+__version__ = "0.7.1"

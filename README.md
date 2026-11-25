@@ -1,12 +1,12 @@
 # Video Panorama and Tracklets
 
-Build person tracklets and a planar mosaic from a single video. Bring your own tracklet observations or generate them with a YOLO person detector and BoT-SORT. The mosaic pipeline uses the tracklet boxes to mask people, selects camera keyframes based on measured motion, reconstructs camera poses and sparse scene structure in COLMAP, then projects the original keyframes onto a fitted plane.
+Build person tracklets and a planar mosaic from a single video. Bring saved tracklet observations or generate them with the project's Qwen3-VL + SAM3 hybrid tracker. The mosaic pipeline uses the tracklet boxes to mask people, selects camera keyframes based on measured motion, reconstructs camera poses and sparse scene structure in COLMAP, then projects the original keyframes onto a fitted plane.
 
 Inputs and output paths are arguments. Use overlapping views with a mostly static, textured background and enough camera motion for reconstruction. Coverage and geometric quality depend on the recording. Monocular reconstructions have arbitrary scale, and disconnected models have separate coordinate systems. Each stage writes a review and stops.
 
 ## Setup
 
-Use Python 3.10 or later and put `ffmpeg` and `ffprobe` on `PATH`. FFmpeg must support `-fps_mode`. Linux installations of OpenCV may also need the system OpenGL library.
+Use Python 3.10 or later and put `ffmpeg` and `ffprobe` on `PATH`. FFmpeg must support `-fps_mode`. The archived hybrid inference runtime used Python 3.12 on Linux.
 
 ```bash
 python -m venv .venv
@@ -30,12 +30,12 @@ video-panorama prepare --video "$VIDEO" --tracklets "$TRACKLETS" --output "$RUN"
 
 For a saved Re-ID export with `source_video_frame`, `source_video_pts_seconds`, and `bbox_xywh_pixels`, add `--tracklet-format legacy`. `--allow-trailing-tracklets` is intended for a verified prefix cut with unchanged timestamps. It counts and drops rows beyond the clip. A trim that changes the first frame or rebases timestamps requires an explicit mapping before import.
 
-To generate tracklets from a new clip, install the tracking extra and supply local model checkpoints. Choose a detector trained for the capture domain. The backend expects COCO person class `0` and a BoxMOT-compatible appearance checkpoint. Device defaults to CPU. A compatible PyTorch/CUDA install is needed for `--device cuda:0`.
+To generate tracklets from a new clip, install the tracking extra and supply complete local Qwen3-VL-8B-Instruct and SAM3 model snapshots. The archived tracker queries Qwen once per second, then propagates and updates masks in shared SAM3 sessions over independent 20-second chunks. The default device is `cuda:0`. The generic grounding prompt accepts an explicit `--prompt-file` override. See [hybrid tracking setup and provenance](docs/hybrid-tracking.md).
 
 ```bash
 python -m pip install -e '.[sfm,tracking]'
-video-panorama prepare --video "$VIDEO" --detector-weights "$DETECTOR" \
-  --reid-weights "$REID_MODEL" --device cpu --output "$RUN"
+video-panorama prepare --video "$VIDEO" --qwen-model "$QWEN_SNAPSHOT" \
+  --sam-model "$SAM_SNAPSHOT" --output "$RUN"
 ```
 
 Open `tracklets/review/review.html` inside the run. It shows exact-frame samples, box overlays, retained tracklet IDs, and import coverage. `tracklets/observations.jsonl` is the normalized observation stream and `tracklets/manifest.json` records its provenance and the frame index hash.
@@ -72,6 +72,7 @@ The preserved keyframe explorer can be launched for a freshly generated plane wi
 | Path | Contents |
 | --- | --- |
 | `thermal_mosaic/` | Video intake, tracking adapter, existing geometry pipeline, and report tools |
+| `reid_pipeline/hybrid/` | Archived project Qwen detector, shared SAM3 tracker, chunk orchestration and export |
 | `tests/` | Existing unit and synthetic integration checks |
 | `benchmarks/` | Solver benchmarks |
 | [`docs/mosaic-method.md`](docs/mosaic-method.md) | Geometry, selection rules, masks, and validation details |
