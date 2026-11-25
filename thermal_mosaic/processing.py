@@ -126,7 +126,8 @@ def preprocess(image, variant="raw", *, clip_limit=2.0, tile_grid=(8, 8),
         border_mask[:, :border_px] = border_mask[:, -border_px:] = 0
     chroma = np.zeros((h, w), dtype=np.uint8)
     if chroma_threshold is not None and image.ndim == 3:
-        spread = image.max(axis=2).astype(np.int16) - image.min(axis=2).astype(np.int16)
+        blue, green, red = cv2.split(image)
+        spread = cv2.subtract(cv2.max(cv2.max(blue, green), red), cv2.min(cv2.min(blue, green), red))
         chroma[spread > chroma_threshold] = 255
         if chroma_padding_px and np.any(chroma):
             kernel = np.ones((2 * chroma_padding_px + 1,) * 2, dtype=np.uint8)

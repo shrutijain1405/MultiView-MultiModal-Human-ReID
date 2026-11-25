@@ -157,6 +157,12 @@ def mosaic(args):
                             sfm_approved=args.stage == 'plane' and colmap_approval(run))
 
 
+def localize(args):
+    from .localization import run_localization
+
+    return run_localization(args)
+
+
 def parser():
     root = argparse.ArgumentParser(prog='video-panorama', description='Person tracklets and a COLMAP mosaic from a video.')
     commands = root.add_subparsers(dest='command', required=True)
@@ -192,6 +198,19 @@ def parser():
     stages.add_argument('--threads', type=int, default=2)
     stages.add_argument('--allow-display-conversion', action='store_true')
     stages.set_defaults(func=mosaic)
+
+    localization = commands.add_parser('localize', help='Estimate poses for remaining frames against a fixed COLMAP reconstruction.')
+    localization.add_argument('--run', type=Path, required=True, help='Indexed video run to localize.')
+    localization.add_argument('--sfm', type=Path, required=True, help='Existing completed COLMAP output.')
+    localization.add_argument('--output', type=Path, required=True, help='New localization output directory.')
+    localization.add_argument('--reference-run', type=Path, help='Original approved mosaic run, if relocated.')
+    localization.add_argument('--native-cache', type=Path, help='Original native keyframe cache, if relocated.')
+    localization.add_argument('--plane', type=Path, help='Existing plane preview for map coordinates in the review.')
+    localization.add_argument('--model-id', type=int, help='Existing sparse model ID. Defaults to the largest registered model.')
+    localization.add_argument('--video-sha256', help='Expected original video hash when source identity paths have changed.')
+    localization.add_argument('--ffmpeg', default='ffmpeg')
+    localization.add_argument('--threads', type=int, default=4, help='Number of CPU workers.')
+    localization.set_defaults(func=localize)
     return root
 
 

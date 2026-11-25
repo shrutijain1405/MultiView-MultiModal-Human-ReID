@@ -79,4 +79,13 @@ The preserved keyframe explorer can be launched for a freshly generated plane wi
 
 Run the tests with `python -m unittest discover -s tests`. Keep datasets, model weights, vocabulary files, and generated work under an ignored folder or outside the repo.
 
-The current map connects registered camera keyframes to the mosaic. Localization of the remaining frames, spatial tracklet grouping, and a group inspection UI are the next stages.
+## Localize the remaining frames
+
+After reviewing the reconstruction, run localization against its fixed camera and 3D landmarks. A saved plane is optional for showing where the image centers project onto the map. For an archived run, supply the relocated keyframe cache and the verified original video hash. See [localization details](docs/localization.md).
+
+```bash
+video-panorama localize --run "$RUN" --sfm "$RUN/sfm/colmap" \
+  --plane "$RUN/projection/plane" --output "$RUN/localization"
+```
+
+The localization review and pose file distinguish fixed keyframes, newly accepted poses, and unsupported frames. Spatial tracklet grouping and group inspection are subsequent stages.
