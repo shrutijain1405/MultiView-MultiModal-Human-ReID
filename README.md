@@ -120,3 +120,14 @@ video-panorama group-appearance --run "$RUN" --groups "$RUN/tracklet-groups-with
 This stage considers two groups when at least one cross-group tracklet pair is within 30 mosaic pixels. It checks every farther cross-group pair against the saved casualty crops. A pair passes when at least one crop pair has reciprocal SIFT descriptor matches that agree on a geometric transform. All farther pairs must pass for the merge to proceed. Crops with too few consistent features leave the merge unverified.
 
 The appearance review includes the original member clips and crops. Open **Pairwise distances** to see which pairs were verified using SIFT. `sift_audit.json` records the crop comparisons, the merge decisions, and the settings.
+
+## Group projected tracklets with DBSCAN
+
+```bash
+video-panorama group-dbscan --run "$RUN" --groups "$RUN/tracklet-groups-with-media" \
+  --output "$RUN/tracklet-groups-dbscan"
+```
+
+The DBSCAN step takes the median map location of each sampled tracklet path. A core tracklet has at least three tracklets, including itself, within a **30-pixel radius**. Density-connected tracklets form clusters. Each tracklet outside those clusters appears as its own group. The review uses the saved mosaic and projected paths and includes the member clips and crops when they were present in the input review.
+
+For a new run, pass `--method dbscan` to `group-tracklets` to project the paths and cluster them in one command. Use `group-media` to add the clips and crops to that review.

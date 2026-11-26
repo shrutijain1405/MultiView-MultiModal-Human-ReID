@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory
+from urllib.parse import unquote
 
 from PIL import Image
 
@@ -12,7 +13,7 @@ from .io import sha256, verify_identity, write_json
 from .plane_checkpoint import _inside
 from .tracklet_group_media import build_group_evidence
 from .tracklet_group_stage import _video_src
-from .tracklet_group_ui import write_tracklet_group_ui
+from .tracklet_group_ui import _evidence_url, write_tracklet_group_ui
 from .tracklet_projection import _rows
 
 
@@ -23,6 +24,28 @@ def _read(path):
 def _require_digest(path, digest):
     if not isinstance(digest, str) or sha256(path) != digest:
         raise ValueError(f'File differs from the published review evidence: {path.name}.')
+
+
+def _copy_evidence_media(source, stage, tracks):
+    copied = {}
+    crops = {}
+    for track_id, media in tracks.items():
+        samples = media['samples']
+        if not samples:
+            raise ValueError(f'No original crop samples for tracklet {track_id}.')
+        names = [media['clip'], *(sample[kind] for sample in samples for kind in ('crop', 'context'))]
+        for name in names:
+            if not isinstance(name, str) or not name.startswith('media/') or unquote(_evidence_url(name)) != name:
+                raise ValueError('Evidence needs paths inside the media directory.')
+            if name in copied:
+                raise ValueError(f'Media path is reused across source observations: {name}')
+            original = _inside(source, name)
+            destination = stage / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            copyfile(original, destination)
+            copied[name] = destination
+        crops[track_id] = [copied[sample['crop']] for sample in samples]
+    return crops
 
 
 def _load_groups(group_run):
@@ -145,8 +168,8 @@ def run_tracklet_evidence_stage(args):
         evidence_path = stage / 'evidence.json'
         write_json(evidence_path, evidence)
         review = write_tracklet_group_ui(stage, {
-            'groups': grouping['groups'], 'tracks': projected, 'canvas': {'width': width, 'height': height},
-            'threshold_px': grouping['threshold_px'], 'video_src': _video_src(index, output), 'evidence': evidence,
+            **grouping, 'tracks': projected, 'canvas': {'width': width, 'height': height},
+            'video_src': _video_src(index, output), 'evidence': evidence,
         })
         verify_identity(index['source_identity'])
         for path, digest in hashes.items():

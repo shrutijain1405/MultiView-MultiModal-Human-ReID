@@ -40,7 +40,7 @@ dialog{width:min(1140px,calc(100% - 28px));max-height:calc(100dvh - 28px);paddin
 @media(max-width:780px){header{padding:12px}main{grid-template-columns:1fr;height:auto;min-height:0}.viewer{height:57dvh;min-height:360px;border-right:0;border-bottom:1px solid #343d47}aside{max-height:none}.group-section{height:215px;flex:auto}.details{max-height:none}}
 @media(max-width:680px){.evidence-media{grid-template-columns:1fr}.evidence-header,.evidence-body{padding-left:11px;padding-right:11px}}
 </style>
-<header><h1>Tracklet groups</h1><p id="summary" class="summary"></p></header>
+<header><h1 id="review-title">Tracklet groups</h1><p id="summary" class="summary"></p></header>
 <main>
 <section class="viewer" aria-label="Thermal mosaic">
 <div class="toolbar" aria-label="Map controls">
@@ -126,6 +126,7 @@ APP = '''
   const height = data.canvas.height;
   const groupById = new Map(data.groups.map(group => [group.id, group]));
   const trackById = new Map(data.tracks.map(track => [track.id, track]));
+  const medianPositions = new Map(Object.entries(data.dbscan?.centers ?? {}));
   const colors = ["#61dafb", "#ffd166", "#ee87b4", "#72e2a4", "#bfadff", "#ff9d69", "#6ae7db", "#eeed80", "#84abff", "#faa9f3", "#afdf75", "#ff8b91"];
   const membership = new Map();
   const showSingletons = el("show-singletons");
@@ -180,8 +181,16 @@ APP = '''
   const grouped = data.groups.filter(group => !group.solo).length;
   const projected = data.tracks.reduce((sum, track) => sum + track.points.length, 0);
   const mapped = data.tracks.filter(track => track.points.length > 0).length;
-  const rule = data.appearance ? `${data.threshold} px spatial cutoff · SIFT checks farther pairs` : `${data.threshold} px cutoff`;
-  el("summary").textContent = `${count(grouped)} multi-track groups · ${count(data.groups.length - grouped)} singletons · ${count(mapped)} of ${count(data.tracks.length)} tracklets projected · ${rule}`;
+  const coverage = `${count(mapped)} of ${count(data.tracks.length)} tracklets projected`;
+  if (data.dbscan) {
+    const clusters = data.groups.filter(group => !group.densityNoise).length;
+    const singletons = data.groups.length - clusters;
+    document.title = el("review-title").textContent = "DBSCAN tracklet groups";
+    el("summary").textContent = `${count(clusters)} ${clusters === 1 ? "cluster" : "clusters"} · ${count(singletons)} ${singletons === 1 ? "singleton" : "singletons"} · ${coverage} · ${data.threshold} map px radius · ${data.dbscan.min_samples}-tracklet core minimum`;
+  } else {
+    const rule = data.appearance ? `${data.threshold} px spatial cutoff · SIFT checks farther pairs` : `${data.threshold} px cutoff`;
+    el("summary").textContent = `${count(grouped)} multi-track groups · ${count(data.groups.length - grouped)} singletons · ${coverage} · ${rule}`;
+  }
   el("map-message").textContent = `${count(projected)} projected detections`;
 
   function enabled(track) {
@@ -225,6 +234,26 @@ APP = '''
       const current = trackById.get(selectedTrack);
       if (current && enabled(current) && current.points.length) {
         draw(current);
+        if (medianPositions.size) {
+          context.globalAlpha = 1;
+          for (const id of group.members) {
+            const center = medianPositions.get(id);
+            if (!center) continue;
+            const [mx, my] = center;
+            const radius = (id === selectedTrack ? 6.5 : 4) / scale;
+            context.beginPath();
+            context.moveTo(mx, my - radius);
+            context.lineTo(mx + radius, my);
+            context.lineTo(mx, my + radius);
+            context.lineTo(mx - radius, my);
+            context.closePath();
+            context.strokeStyle = "#101820";
+            context.lineWidth = 2 / scale;
+            context.stroke();
+            context.fillStyle = id === selectedTrack ? "#f9fdff" : group.color;
+            context.fill();
+          }
+        }
         const [px, py] = current.points[frameIndex];
         context.globalAlpha = 1;
         context.beginPath();
@@ -470,7 +499,11 @@ APP = '''
     el("empty").hidden = true;
     ["detail-head", "group-stats", "member-field", "member-stats", "source-controls", "frame-info"].forEach(id => { el(id).hidden = false; });
     el("group-title").textContent = group.id;
-    el("group-stats").textContent = group.solo ? "1 tracklet" : `${group.members.length} tracklets · widest pair ${group.diameter.toFixed(1)} map px`;
+    if (data.dbscan) {
+      el("group-stats").textContent = group.densityNoise ? "1 tracklet · density outlier" : `${count(group.members.length)} tracklets`;
+    } else {
+      el("group-stats").textContent = group.solo ? "1 tracklet" : `${group.members.length} tracklets · widest pair ${group.diameter.toFixed(1)} map px`;
+    }
     if (group.baseline.length > 1) {
       el("group-stats").textContent += ` · merged ${group.baseline.join(", ")}`;
     }
@@ -505,6 +538,8 @@ APP = '''
       const [x, y, frame, relative] = track.points[frameIndex];
       el("frame-info").textContent = `Frame ${count(frame)} · ${relative.toFixed(3)} s · map (${x.toFixed(1)}, ${y.toFixed(1)})`;
       slider.setAttribute("aria-valuetext", `Frame ${frame} at ${relative.toFixed(3)} seconds`);
+      const median = medianPositions.get(track.id);
+      if (median) el("member-stats").textContent += ` · Median marker at (${median[0].toFixed(1)}, ${median[1].toFixed(1)})`;
     } else {
       el("frame-info").textContent = "No projected observations.";
     }
@@ -705,15 +740,20 @@ def write_tracklet_group_ui(output: Path, data: dict) -> Path:
         if (not address.path or address.scheme or address.netloc or address.path.startswith('/')
                 or '\\' in address.path):
             raise ValueError('The review video must be a relative local URL.')
+    policy = data.get('policy', {})
+    dbscan = ({'min_samples': policy['min_samples'], 'centers': data['median_map_xy']}
+              if policy.get('method') == 'dbscan' else None)
     payload = {
         'canvas': {key: data['canvas'][key] for key in ('width', 'height')},
         'threshold': data['threshold_px'],
         'video': video,
         'appearance': bool(data.get('appearance')),
+        'dbscan': dbscan,
         'evidence': _evidence_payload(data['evidence']) if data.get('evidence') is not None else None,
         'groups': [
             {'id': str(group['group_id']), 'members': [str(value) for value in group['tracklet_ids']],
              'diameter': group['diameter_px'],
+             'densityNoise': bool(group.get('density_noise')),
              'baseline': group.get('baseline_group_ids', []),
              'pairs': [[str(pair['tracklet_ids'][0]), str(pair['tracklet_ids'][1]), pair['distance_px'], pair.get('verification')]
                        for pair in group.get('pair_distances', ())]}

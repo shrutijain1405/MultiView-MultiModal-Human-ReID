@@ -181,6 +181,12 @@ def group_appearance_command(args):
     return run_tracklet_appearance_stage(args)
 
 
+def group_dbscan_command(args):
+    from .tracklet_dbscan_stage import run_tracklet_dbscan_stage
+
+    return run_tracklet_dbscan_stage(args)
+
+
 def parser():
     root = argparse.ArgumentParser(prog='video-panorama', description='Person tracklets and a COLMAP mosaic from a video.')
     commands = root.add_subparsers(dest='command', required=True)
@@ -234,6 +240,8 @@ def parser():
     groups.add_argument('--run', type=Path, required=True, help='Indexed run with normalized tracklets.')
     groups.add_argument('--localization', type=Path, required=True, help='Completed per-frame localization.')
     groups.add_argument('--plane', type=Path, required=True, help='Saved plane preview used by localization.')
+    groups.add_argument('--method', choices=['complete-linkage', 'dbscan'], default='complete-linkage',
+                        help='Spatial method for grouping projected tracklets.')
     groups.add_argument('--output', type=Path, required=True, help='New directory for the group review.')
     groups.set_defaults(func=group_tracklets_command)
 
@@ -250,6 +258,12 @@ def parser():
     appearance.add_argument('--groups', type=Path, required=True, help='Spatial group review with group-media evidence.')
     appearance.add_argument('--output', type=Path, required=True, help='New directory for the appearance review.')
     appearance.set_defaults(func=group_appearance_command)
+
+    dbscan = commands.add_parser('group-dbscan', help='Regroup projected tracklets by their median map locations.')
+    dbscan.add_argument('--run', type=Path, required=True, help='Indexed video run for the group review.')
+    dbscan.add_argument('--groups', type=Path, required=True, help='Existing tracklet group review with projected paths.')
+    dbscan.add_argument('--output', type=Path, required=True, help='New directory for the DBSCAN review.')
+    dbscan.set_defaults(func=group_dbscan_command)
     return root
 
 

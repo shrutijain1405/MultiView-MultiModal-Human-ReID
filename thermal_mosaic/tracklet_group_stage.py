@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
 from .io import sha256, verify_identity, write_json
+from .tracklet_dbscan import group_tracklets_dbscan
 from .tracklet_grouping import group_tracklets
 from .tracklet_projection import project_tracklets
 
@@ -58,7 +59,8 @@ def run_tracklet_group_stage(args):
 
     projection = project_tracklets(run, localization, plane)
     print(json.dumps({'stage': 'projection', **projection['counts']}), flush=True)
-    grouping = group_tracklets(projection['tracks'])
+    cluster = group_tracklets_dbscan if getattr(args, 'method', 'complete-linkage') == 'dbscan' else group_tracklets
+    grouping = cluster(projection['tracks'])
     counts = _group_counts(projection, grouping)
     if (len(grouping['membership']) != counts['mapped_tracklets'] or
             len(grouping['unmapped_tracklet_ids']) != counts['unmapped_tracklets']):
@@ -71,12 +73,10 @@ def run_tracklet_group_stage(args):
         'projection_rejection_reasons': projection['rejection_reasons'],
     }
     data = {
-        'groups': grouping['groups'],
+        **grouping,
         'tracks': projection['tracks'],
         'canvas': projection['canvas'],
         'model_id': projection['model_id'],
-        'threshold_px': grouping['threshold_px'],
-        'unmapped_tracklet_ids': grouping['unmapped_tracklet_ids'],
         'summary': summary,
         'video_src': _video_src(projection['index'], output),
     }

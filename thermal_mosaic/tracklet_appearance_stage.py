@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory
-from urllib.parse import unquote
 
 from PIL import Image
 
@@ -11,33 +10,11 @@ from .io import sha256, write_json
 from .plane_checkpoint import _inside
 from .tracklet_appearance import SIFT_VERIFICATION_POLICY, SiftTrackletVerifier
 from .tracklet_appearance_grouping import merge_appearance_groups
-from .tracklet_evidence_stage import _load_groups, _read, _require_digest
+from .tracklet_evidence_stage import _copy_evidence_media, _load_groups, _read, _require_digest
 from .tracklet_group_media import _group_samples
 from .tracklet_group_stage import _group_membership_counts, _video_src
-from .tracklet_group_ui import _evidence_url, write_tracklet_group_ui
+from .tracklet_group_ui import write_tracklet_group_ui
 from .tracklet_grouping import _path_distance, _sample_path, _spatial_edges
-
-
-def _copy_evidence_media(source, stage, tracks):
-    copied = {}
-    crops = {}
-    for track_id, media in tracks.items():
-        samples = media['samples']
-        if not samples:
-            raise ValueError(f'No original crop samples for tracklet {track_id}.')
-        names = [media['clip'], *(sample[kind] for sample in samples for kind in ('crop', 'context'))]
-        for name in names:
-            if not isinstance(name, str) or not name.startswith('media/') or unquote(_evidence_url(name)) != name:
-                raise ValueError('Appearance evidence needs paths inside the media directory.')
-            if name in copied:
-                raise ValueError(f'Media path is reused across source observations: {name}')
-            original = _inside(source, name)
-            destination = stage / name
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            copyfile(original, destination)
-            copied[name] = destination
-        crops[track_id] = [copied[sample['crop']] for sample in samples]
-    return crops
 
 
 def run_tracklet_appearance_stage(args):
