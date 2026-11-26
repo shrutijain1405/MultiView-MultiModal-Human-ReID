@@ -169,6 +169,12 @@ def group_tracklets_command(args):
     return run_tracklet_group_stage(args)
 
 
+def group_media_command(args):
+    from .tracklet_evidence_stage import run_tracklet_evidence_stage
+
+    return run_tracklet_evidence_stage(args)
+
+
 def parser():
     root = argparse.ArgumentParser(prog='video-panorama', description='Person tracklets and a COLMAP mosaic from a video.')
     commands = root.add_subparsers(dest='command', required=True)
@@ -224,6 +230,14 @@ def parser():
     groups.add_argument('--plane', type=Path, required=True, help='Saved plane preview used by localization.')
     groups.add_argument('--output', type=Path, required=True, help='New directory for the group review.')
     groups.set_defaults(func=group_tracklets_command)
+
+    media = commands.add_parser('group-media', help='Add original-video crops, source samples and member clips to a group review.')
+    media.add_argument('--run', type=Path, required=True, help='Indexed run with the original tracklet observations.')
+    media.add_argument('--groups', type=Path, required=True, help='Existing tracklet group review.')
+    media.add_argument('--output', type=Path, required=True, help='New directory for the group evidence review.')
+    media.add_argument('--ffmpeg', default='ffmpeg')
+    media.add_argument('--threads', type=int, default=4)
+    media.set_defaults(func=group_media_command)
     return root
 
 

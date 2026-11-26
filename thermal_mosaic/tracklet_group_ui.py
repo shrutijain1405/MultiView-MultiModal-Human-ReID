@@ -1,6 +1,6 @@
 from pathlib import Path
 import json
-from urllib.parse import urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 
 PAGE = '''<!doctype html>
@@ -32,7 +32,13 @@ input[type=search]{padding:6px 9px;min-width:120px;flex:1.6;font-size:.83rem}inp
 .member-label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px}.member-label select{padding:4px 6px;min-width:0}
 .source-controls input{flex:1;min-width:0;margin:0;accent-color:#85cadf}.source-controls button{font-size:.85rem}
 #frame-info{font-size:.85rem;font-variant-numeric:tabular-nums}#video{display:block;width:100%;max-height:220px;background:#080a0c}#video[hidden]{display:none}details summary{color:#b9c9d6;cursor:pointer;font-size:.83rem}#pair-list{margin:6px 0 0;padding-left:16px;font-variant-numeric:tabular-nums}#pair-list li{overflow-wrap:anywhere;padding:2px 0}
+#evidence-brief{display:grid;gap:8px}#evidence-brief button{justify-self:start}#evidence-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}#evidence-strip button{min-width:0;padding:0;overflow:hidden;background:#080b0e}#evidence-strip img{display:block;width:100%;height:48px;object-fit:contain}
+dialog{width:min(1140px,calc(100% - 28px));max-height:calc(100dvh - 28px);padding:0;border:1px solid #435564;border-radius:12px;color:#edf0f3;background:#161b20;overflow:auto}dialog::backdrop{background:#06090cd1}
+.evidence-header{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:14px;padding:13px 20px;background:#1d2730;border-bottom:1px solid #3a4752}.evidence-header h2{font-size:1.24rem}.evidence-header button{flex:none}
+.evidence-body{display:grid;gap:24px;padding:18px 20px 24px}.evidence-body section{display:grid;gap:9px;min-width:0}.evidence-body h3{margin:0;font-size:1rem}.evidence-body a{color:#9bdcdc}.evidence-body a:focus-visible{outline:2px solid #83d5ef;outline-offset:2px}.evidence-pick{display:flex;align-items:center;gap:10px}.evidence-pick select{width:min(390px,100%);min-width:0;padding:6px 8px}.evidence-media{display:grid;grid-template-columns:minmax(220px,1.08fr) minmax(0,1fr);gap:20px}.evidence-body video{width:100%;max-height:320px;background:#080b0e;border-radius:7px}
+.evidence-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(142px,100%),1fr));gap:10px}.evidence-card{overflow:hidden;min-width:0;border:1px solid #3a4752;border-radius:7px;background:#1d2630}.evidence-card img{display:block;width:100%;height:108px;object-fit:contain;background:#080b0e}.evidence-card p{padding:6px 8px;font-size:.77rem;line-height:1.4;overflow-wrap:anywhere}.evidence-card button{margin:0 8px 8px;font-size:.77rem}
 @media(max-width:780px){header{padding:12px}main{grid-template-columns:1fr;height:auto;min-height:0}.viewer{height:57dvh;min-height:360px;border-right:0;border-bottom:1px solid #343d47}aside{max-height:none}.group-section{height:215px;flex:auto}.details{max-height:none}}
+@media(max-width:680px){.evidence-media{grid-template-columns:1fr}.evidence-header,.evidence-body{padding-left:11px;padding-right:11px}}
 </style>
 <header><h1>Tracklet groups</h1><p id="summary" class="summary"></p></header>
 <main>
@@ -60,6 +66,10 @@ input[type=search]{padding:6px 9px;min-width:120px;flex:1.6;font-size:.83rem}inp
 <p id="empty" class="muted">Select a group or click a path to inspect the tracklets.</p>
 <div class="detail-head" id="detail-head" hidden><h2 id="group-title"></h2><button id="focus-group" type="button">Zoom to group</button></div>
 <p id="group-stats" class="muted" hidden></p>
+<section id="evidence-brief" aria-label="Group casualty images" hidden>
+<div id="evidence-strip"></div>
+<button id="open-evidence" type="button">View group evidence</button>
+</section>
 <label id="member-field" class="member-label" hidden>Tracklet<select id="member"></select></label>
 <p id="member-stats" class="muted" hidden></p>
 <div class="source-controls" id="source-controls" hidden>
@@ -75,6 +85,28 @@ input[type=search]{padding:6px 9px;min-width:120px;flex:1.6;font-size:.83rem}inp
 </section>
 </aside>
 </main>
+<dialog id="group-evidence" aria-labelledby="evidence-title">
+<div class="evidence-header"><h2 id="evidence-title">Group evidence</h2><form method="dialog"><button type="submit" autofocus>Close</button></form></div>
+<div class="evidence-body">
+<label class="evidence-pick">Tracklet <select id="evidence-member"></select></label>
+<div class="evidence-media">
+<section aria-labelledby="evidence-clip-title">
+<h3 id="evidence-clip-title">Tracklet video</h3>
+<video id="evidence-video" controls playsinline preload="metadata" aria-label="Selected tracklet clip" hidden></video>
+<a id="download-evidence-video" download hidden>Save clip</a>
+<p id="evidence-video-message" class="muted" role="status" hidden></p>
+</section>
+<section aria-labelledby="evidence-crop-title">
+<h3 id="evidence-crop-title">Casualty crops</h3>
+<div id="evidence-crops" class="evidence-grid"></div>
+</section>
+</div>
+<section aria-labelledby="evidence-frames-title">
+<h3 id="evidence-frames-title">Sampled source frames across the group</h3>
+<div id="evidence-frames" class="evidence-grid"></div>
+</section>
+</div>
+</dialog>
 <noscript><p>Enable JavaScript to view the projected groups.</p></noscript>
 <script src="tracklet-map.js" defer></script>
 </html>
@@ -103,6 +135,11 @@ APP = '''
   const member = el("member");
   const slider = el("observation");
   const video = el("video");
+  const evidenceDialog = el("group-evidence");
+  const evidenceMember = el("evidence-member");
+  const evidenceVideo = el("evidence-video");
+  const trackEvidence = new Map(Object.entries(data.evidence?.tracks ?? {}));
+  const groupEvidence = new Map(Object.entries(data.evidence?.groups ?? {}));
   const view = {x: 0, y: 0, scale: 1, fit: 1, width: 1, height: 1, dpr: 1};
   let selected = null;
   let selectedTrack = null;
@@ -111,6 +148,7 @@ APP = '''
   let drawing = false;
   let videoTime = null;
   let needsFit = true;
+  let evidenceGroup = null;
 
   function count(value) {
     return value.toLocaleString();
@@ -309,6 +347,122 @@ APP = '''
     repaint();
   }
 
+  function thumb(url, label, className = "") {
+    const image = document.createElement("img");
+    image.src = url;
+    image.alt = label;
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.className = className;
+    return image;
+  }
+
+  function sampleLabel(sample) {
+    return `Frame ${count(sample.frame_id)} · ${sample.relative_seconds.toFixed(3)} s`;
+  }
+
+  function selectMember(id) {
+    if (!groupById.get(selected)?.members.includes(id)) return;
+    selectedTrack = id;
+    frameIndex = 0;
+    member.value = id;
+    renderFrame();
+    if (evidenceDialog.open) renderEvidence();
+  }
+
+  function renderEvidenceBrief(group) {
+    const samples = groupEvidence.get(group.id) ?? [];
+    const brief = el("evidence-brief");
+    brief.hidden = !samples.length && !group.members.some(id => trackEvidence.has(id));
+    const available = samples.filter(sample => sample.crop);
+    const shown = available.length > 3 ? [available[0], available[Math.floor(available.length / 2)], available.at(-1)] : available;
+    el("evidence-strip").replaceChildren(...shown.map(sample => {
+      const button = document.createElement("button");
+      button.type = "button";
+      const title = `${sample.tracklet_id} · ${sampleLabel(sample)}`;
+      button.title = title;
+      button.append(thumb(sample.crop, title));
+      button.addEventListener("click", () => {
+        selectMember(sample.tracklet_id);
+        openEvidence();
+      });
+      return button;
+    }));
+  }
+
+  function sampleCards(element, samples, kind, empty, showMember = false) {
+    const available = samples.filter(sample => sample[kind]);
+    if (available.length === 0) {
+      const message = document.createElement("p");
+      message.className = "muted";
+      message.textContent = empty;
+      element.replaceChildren(message);
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    for (const sample of available) {
+      const card = document.createElement("article");
+      card.className = "evidence-card";
+      const link = document.createElement("a");
+      const label = `${showMember ? `${sample.tracklet_id} · ` : ""}${sampleLabel(sample)}`;
+      link.href = sample[kind];
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.append(thumb(sample[kind], `${kind === "crop" ? "Casualty crop" : "Source image"} · ${label}`, kind));
+      const caption = document.createElement("p");
+      caption.textContent = label;
+      card.append(link, caption);
+      if (showMember) {
+        const choose = document.createElement("button");
+        choose.type = "button";
+        choose.textContent = "Show tracklet";
+        choose.addEventListener("click", () => selectMember(sample.tracklet_id));
+        card.append(choose);
+      }
+      fragment.append(card);
+    }
+    element.replaceChildren(fragment);
+  }
+
+  function renderEvidence() {
+    const group = groupById.get(selected);
+    if (!group || !evidenceDialog.open) return;
+    if (evidenceGroup !== group.id) {
+      evidenceGroup = group.id;
+      el("evidence-title").textContent = `${group.id} · Group evidence`;
+      evidenceMember.replaceChildren(...group.members.map(id => new Option(id, id)));
+      sampleCards(el("evidence-frames"), groupEvidence.get(group.id) ?? [], "context", "No group frames were saved.", true);
+    }
+    evidenceMember.value = selectedTrack;
+    const evidence = trackEvidence.get(selectedTrack);
+    sampleCards(el("evidence-crops"), evidence?.samples ?? [], "crop", "No crops were saved for this tracklet.");
+    const clip = evidence?.clip;
+    const download = el("download-evidence-video");
+    const message = el("evidence-video-message");
+    evidenceVideo.hidden = !clip;
+    download.hidden = !clip;
+    message.hidden = !!clip;
+    message.textContent = clip ? "" : "No video was saved for this tracklet.";
+    if (clip) {
+      download.href = clip;
+      if (evidenceVideo.getAttribute("src") !== clip) {
+        evidenceVideo.pause();
+        evidenceVideo.src = clip;
+      }
+    } else if (evidenceVideo.hasAttribute("src")) {
+      evidenceVideo.pause();
+      evidenceVideo.removeAttribute("src");
+      evidenceVideo.load();
+    }
+  }
+
+  function openEvidence() {
+    video.pause();
+    if (!evidenceDialog.open) evidenceDialog.showModal();
+    renderEvidence();
+    evidenceDialog.scrollTop = 0;
+  }
+
   function renderDetails() {
     const group = groupById.get(selected);
     if (!group) return;
@@ -316,6 +470,7 @@ APP = '''
     ["detail-head", "group-stats", "member-field", "member-stats", "source-controls", "frame-info"].forEach(id => { el(id).hidden = false; });
     el("group-title").textContent = group.id;
     el("group-stats").textContent = group.solo ? "1 tracklet" : `${group.members.length} tracklets · widest pair ${group.diameter.toFixed(1)} map px`;
+    renderEvidenceBrief(group);
     const options = group.members.map(id => new Option(id, id));
     member.replaceChildren(...options);
     member.value = selectedTrack;
@@ -462,7 +617,22 @@ APP = '''
     }
     repaint();
   });
-  member.addEventListener("change", () => { selectedTrack = member.value; frameIndex = 0; renderFrame(); });
+  member.addEventListener("change", () => selectMember(member.value));
+  evidenceMember.addEventListener("change", () => selectMember(evidenceMember.value));
+  el("open-evidence").addEventListener("click", openEvidence);
+  evidenceDialog.addEventListener("close", () => {
+    evidenceVideo.pause();
+    if (evidenceVideo.hasAttribute("src")) {
+      evidenceVideo.removeAttribute("src");
+      evidenceVideo.load();
+    }
+  });
+  evidenceVideo.addEventListener("error", () => {
+    if (!evidenceVideo.hasAttribute("src")) return;
+    const message = el("evidence-video-message");
+    message.hidden = false;
+    message.textContent = "This browser could not play the clip. Use Save clip to open it in a media player.";
+  });
   slider.addEventListener("input", () => { frameIndex = Number(slider.value); renderFrame(); });
   el("prev").addEventListener("click", () => { frameIndex -= 1; renderFrame(); });
   el("next").addEventListener("click", () => { frameIndex += 1; renderFrame(); });
@@ -486,6 +656,40 @@ APP = '''
 '''
 
 
+def _evidence_url(value):
+    if value is None:
+        return None
+    if not isinstance(value, str) or any(ord(character) < 32 for character in value):
+        raise ValueError('Evidence media must use relative paths inside the review directory.')
+    address = urlsplit(value)
+    path = unquote(address.path)
+    if (address.scheme or address.netloc or address.query or address.fragment or '\\' in path
+            or any(part in ('', '.', '..') for part in path.split('/'))
+            or any(ord(character) < 32 for character in path)):
+        raise ValueError('Evidence media must use relative paths inside the review directory.')
+    return quote(path, safe='/')
+
+
+def _evidence_sample(sample):
+    return {'frame_id': sample['frame_id'], 'relative_seconds': sample['relative_seconds'],
+            'crop': _evidence_url(sample.get('crop')), 'context': _evidence_url(sample.get('context'))}
+
+
+def _evidence_payload(evidence):
+    return {
+        'tracks': {
+            str(track_id): {'clip': _evidence_url(record.get('clip')),
+                            'samples': [_evidence_sample(sample) for sample in record.get('samples', ())]}
+            for track_id, record in evidence.get('tracks', {}).items()
+        },
+        'groups': {
+            str(group_id): [{**_evidence_sample(sample), 'tracklet_id': str(sample['tracklet_id'])}
+                            for sample in samples]
+            for group_id, samples in evidence.get('groups', {}).items()
+        },
+    }
+
+
 def write_tracklet_group_ui(output: Path, data: dict) -> Path:
     output = Path(output)
     if not (output / 'mosaic.png').is_file():
@@ -500,6 +704,7 @@ def write_tracklet_group_ui(output: Path, data: dict) -> Path:
         'canvas': {key: data['canvas'][key] for key in ('width', 'height')},
         'threshold': data['threshold_px'],
         'video': video,
+        'evidence': _evidence_payload(data['evidence']) if data.get('evidence') is not None else None,
         'groups': [
             {'id': str(group['group_id']), 'members': [str(value) for value in group['tracklet_ids']],
              'diameter': group['diameter_px'],

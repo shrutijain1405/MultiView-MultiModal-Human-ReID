@@ -100,3 +100,12 @@ video-panorama group-tracklets --run "$RUN" --localization "$RUN/localization" \
 ```
 
 Open the printed `index.html` to view groups on the map and inspect original tracklet IDs and source timestamps. `groups.json` records group membership and pair distances. `projected_tracklets.jsonl` records the projected observations and breaks in the paths. Groups describe spatial proximity while retaining the original tracklet IDs. A different saved mosaic resolution changes the distance represented by 30 raster pixels.
+
+To add images and clips to a saved group review, run `group-media` with the indexed source video still available. This step requires an FFmpeg build with the `libx264` encoder.
+
+```bash
+video-panorama group-media --run "$RUN" --groups "$RUN/tracklet-groups" \
+  --output "$RUN/tracklet-groups-with-media"
+```
+
+Select a group and open **View group evidence**. The member picker shows each tracklet’s 12 fps preview clip and up to three native bounding-box crops sampled across its source interval. The group gallery shows wider source images with the boxes marked. Samples retain the source frame IDs and verified timestamps. The new review reuses the original map, paths, and group assignments.
