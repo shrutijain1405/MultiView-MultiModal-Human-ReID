@@ -84,7 +84,7 @@ def _load_groups(group_run):
     return summary_path, summary, artifacts, grouping, projected
 
 
-def _load_source(run, summary, member_ids):
+def _tracklet_input_paths(run, summary):
     index_path = _inside(run, 'frame_index.json')
     manifest_path = _inside(run, 'tracklets/manifest.json')
     manifest = _read(manifest_path)
@@ -98,6 +98,11 @@ def _load_source(run, summary, member_ids):
     if (manifest['frame_index_sha256'] != hashes[str(index_path)]
             or manifest['observations_sha256'] != hashes[str(observations_path)]):
         raise ValueError('The tracklet observations and frame index do not share lineage.')
+    return index_path, observations_path, hashes
+
+
+def _load_source(run, summary, member_ids):
+    index_path, observations_path, hashes = _tracklet_input_paths(run, summary)
     index = _read(index_path)
     verify_identity(index['source_identity'])
     if index['video_path'] != index['source_identity']['path']:

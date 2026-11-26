@@ -187,6 +187,12 @@ def group_dbscan_command(args):
     return run_tracklet_dbscan_stage(args)
 
 
+def evaluate_groups_command(args):
+    from .tracklet_eval_stage import run_tracklet_evaluation
+
+    return run_tracklet_evaluation(args)
+
+
 def parser():
     root = argparse.ArgumentParser(prog='video-panorama', description='Person tracklets and a COLMAP mosaic from a video.')
     commands = root.add_subparsers(dest='command', required=True)
@@ -264,6 +270,13 @@ def parser():
     dbscan.add_argument('--groups', type=Path, required=True, help='Existing tracklet group review with projected paths.')
     dbscan.add_argument('--output', type=Path, required=True, help='New directory for the DBSCAN review.')
     dbscan.set_defaults(func=group_dbscan_command)
+
+    evaluation = commands.add_parser('evaluate-groups', help='Measure group identities, missed casualties, and splits.')
+    evaluation.add_argument('--run', type=Path, required=True, help='Indexed run with normalized tracklets.')
+    evaluation.add_argument('--groups', type=Path, required=True, help='Saved review of predicted tracklet groups.')
+    evaluation.add_argument('--ground-truth', type=Path, required=True, help='Ground-truth JSON in source-frame coordinates.')
+    evaluation.add_argument('--output', type=Path, required=True, help='New directory for the evaluation report.')
+    evaluation.set_defaults(func=evaluate_groups_command)
     return root
 
 

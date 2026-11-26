@@ -131,3 +131,14 @@ video-panorama group-dbscan --run "$RUN" --groups "$RUN/tracklet-groups-with-med
 The DBSCAN step takes the median map location of each sampled tracklet path. A core tracklet has at least three tracklets, including itself, within a **30-pixel radius**. Density-connected tracklets form clusters. The review retains only cluster members and lists excluded tracklet IDs in `groups.json`. It includes the retained paths, clips, and crops when those assets were present in the input review.
 
 For a new run, pass `--method dbscan` to `group-tracklets` to project the paths and cluster them in one command. Use `group-media` to add the clips and crops to that review.
+
+## Evaluate groups against ground truth
+
+```bash
+video-panorama evaluate-groups --run "$RUN" --groups "$RUN/tracklet-groups-dbscan" \
+  --ground-truth "$GROUND_TRUTH_JSON" --output "$RUN/evaluation/group-review"
+```
+
+Use the ground-truth export for the same footage. It contains an `annotations` array with casualty IDs, enabled flags, one-based source frame IDs, actual source timestamps, image sizes, and native `bbox_xywh_pixels`. The evaluator checks the source timeline and raster dimensions. It matches boxes one-to-one on each frame at IoU of at least 0.50 or full containment. It assigns a verified casualty ID to a tracklet when at least five matches are available and at least 80% agree on the ID.
+
+The command writes `index.html` and `metrics.json`. The predicted-group chart uses every group member as its denominator and separates verified matches, verified different IDs, and unscored members. The ground-truth chart shows where verified tracklets ended up, including other predicted groups, discarded singletons, and unmapped paths. Casualties with no retained evidence or no assigned group are marked separately. Select a row for the tracklet breakdown.
