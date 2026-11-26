@@ -88,4 +88,15 @@ video-panorama localize --run "$RUN" --sfm "$RUN/sfm/colmap" \
   --plane "$RUN/projection/plane" --output "$RUN/localization"
 ```
 
-The localization review and pose file distinguish fixed keyframes, newly accepted poses, and unsupported frames. Spatial tracklet grouping and group inspection are subsequent stages.
+The localization review and pose file distinguish fixed keyframes, newly accepted poses, and unsupported frames.
+
+## Review spatial tracklet groups
+
+Use the same saved plane that was supplied during localization. The grouping stage projects each visible box center onto the map, then compares the projected paths. It uses a fixed prototype cutoff of **30 pixels on the saved mosaic raster** and complete linkage, so every pair of tracklets in a group meets the cutoff.
+
+```bash
+video-panorama group-tracklets --run "$RUN" --localization "$RUN/localization" \
+  --plane "$RUN/projection/plane" --output "$RUN/tracklet-groups"
+```
+
+Open the printed `index.html` to view groups on the map and inspect original tracklet IDs and source timestamps. `groups.json` records group membership and pair distances. `projected_tracklets.jsonl` records the projected observations and breaks in the paths. Groups describe spatial proximity while retaining the original tracklet IDs. A different saved mosaic resolution changes the distance represented by 30 raster pixels.
