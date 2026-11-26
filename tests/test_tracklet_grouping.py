@@ -29,6 +29,14 @@ class TrackletGroupingTests(unittest.TestCase):
         self.assertEqual(result['groups'][0]['pair_distances'], [{'tracklet_ids': ['a', 'b'], 'distance_px': cutoff}])
         self.assertEqual(result['groups'][1]['tracklet_ids'], ['c'])
 
+    def test_grid_preserves_exact_cutoff_across_negative_cells(self):
+        cutoff = GROUP_DISTANCE_PX
+        tracks = [track('a', (-1e-15, -60)), track('b', (cutoff, -60)),
+                  track('c', (-1e12, -60)), track('d', (-1e12 + cutoff, -60))]
+        result = group_tracklets(tracks)
+        self.assertEqual([group['tracklet_ids'] for group in result['groups']], [['a', 'b'], ['c', 'd']])
+        self.assertEqual([group['diameter_px'] for group in result['groups']], [cutoff, cutoff])
+
     def test_symmetric_path_distance_rejects_short_overlap(self):
         long = track('long', *((float(x), 0) for x in range(0, 250, 10)))
         short = track('short', (0, 0), (10, 0))
