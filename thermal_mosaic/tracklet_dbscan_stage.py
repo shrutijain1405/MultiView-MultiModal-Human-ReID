@@ -10,7 +10,7 @@ from .plane_checkpoint import _inside
 from .tracklet_dbscan import group_tracklets_dbscan
 from .tracklet_evidence_stage import _copy_evidence_media, _load_groups, _read, _require_digest
 from .tracklet_group_media import _group_samples
-from .tracklet_group_stage import _group_membership_counts, _video_src
+from .tracklet_group_stage import _group_membership_counts, _video_src, _write_projected_tracklets
 from .tracklet_group_ui import write_tracklet_group_ui
 
 
@@ -42,9 +42,13 @@ def run_tracklet_dbscan_stage(args):
     grouping = group_tracklets_dbscan(projected)
     groups = grouping['groups']
     policy = grouping['policy']
-    if (set(grouping['membership']) != set(baseline['membership']) or
+    retained = set(grouping['membership'])
+    discarded = set(grouping['discarded_tracklet_ids'])
+    if (not retained.isdisjoint(discarded) or (retained | discarded) != set(baseline['membership']) or
             grouping['unmapped_tracklet_ids'] != sorted(baseline['unmapped_tracklet_ids'])):
         raise ValueError('DBSCAN must account for the same projected and unprojected tracklets.')
+    grouping['discarded_tracklet_ids'] = sorted(discarded | set(baseline.get('discarded_tracklet_ids', ())))
+    projected = [track for track in projected if track['tracklet_id'] not in discarded]
     counts = {**summary['counts'], **_group_membership_counts(grouping)}
     print(json.dumps({'stage': 'group_dbscan', 'threshold_px': grouping['threshold_px'],
                       'min_samples': policy['min_samples'], **counts}), flush=True)
@@ -53,11 +57,13 @@ def run_tracklet_dbscan_stage(args):
         stage = Path(temporary) / 'review'
         stage.mkdir()
         names = ['mosaic.png', 'projected_tracklets.jsonl']
-        for name in names:
-            copyfile(artifacts[name], stage / name)
+        copyfile(artifacts['mosaic.png'], stage / 'mosaic.png')
+        _write_projected_tracklets(stage / 'projected_tracklets.jsonl', projected)
         media = {}
         if evidence is not None:
-            tracks = evidence['tracks']
+            tracks = {track_id: track for track_id, track in evidence['tracks'].items()
+                      if track_id in retained}
+            evidence['tracks'] = tracks
             _copy_evidence_media(group_run, stage, tracks)
             evidence['groups'] = {group['group_id']: _group_samples(group, tracks) for group in groups}
             write_json(stage / 'evidence.json', evidence)

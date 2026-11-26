@@ -28,9 +28,8 @@ def _density_groups(points):
             assigned.update(neighbors)
             members.extend(neighbors)
             pending.extend(neighbor for neighbor in neighbors if core[neighbor])
-        groups.append((sorted(members), False))
-    groups.extend(([position], True) for position in range(len(points)) if position not in assigned)
-    return sorted(groups, key=lambda group: (-len(group[0]), group[0]))
+        groups.append(sorted(members))
+    return sorted(groups, key=lambda group: (-len(group), group))
 
 
 def group_tracklets_dbscan(tracks):
@@ -47,11 +46,11 @@ def group_tracklets_dbscan(tracks):
     unmapped = sorted(tracklet_id for tracklet_id, points in samples.items() if not len(points))
     centers = np.array([np.median(samples[tracklet_id], axis=0) for tracklet_id in mapped])
     groups, membership = [], {}
-    for number, (positions, noise) in enumerate(_density_groups(centers), 1):
+    for number, positions in enumerate(_density_groups(centers), 1):
         group_id = f'G{number:03d}'
         ids = [mapped[position] for position in positions]
         groups.append({'group_id': group_id, 'tracklet_ids': ids, 'diameter_px': None,
-                       'pair_distances': [], 'density_noise': noise})
+                       'pair_distances': [], 'density_noise': False})
         membership.update((tracklet_id, group_id) for tracklet_id in ids)
     return {'threshold_px': GROUP_DISTANCE_PX,
             'policy': {'method': 'dbscan', 'distance': 'euclidean_between_median_map_positions',
@@ -60,6 +59,8 @@ def group_tracklets_dbscan(tracks):
                        'maximum_samples_per_tracklet': MAX_PATH_SAMPLES,
                        'sampling': 'Original observations nearest to equally spaced timestamps; ties use the earlier observation.',
                        'units': 'saved mosaic raster pixels', 'threshold_inclusive': True,
-                       'noise': 'one_group_per_tracklet'},
+                       'noise': 'discard'},
             'groups': groups, 'membership': membership, 'unmapped_tracklet_ids': unmapped,
-            'median_map_xy': dict(zip(mapped, centers.tolist()))}
+            'discarded_tracklet_ids': [tracklet_id for tracklet_id in mapped if tracklet_id not in membership],
+            'median_map_xy': {tracklet_id: centers[position].tolist() for position, tracklet_id in enumerate(mapped)
+                              if tracklet_id in membership}}

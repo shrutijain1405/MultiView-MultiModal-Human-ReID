@@ -128,6 +128,6 @@ video-panorama group-dbscan --run "$RUN" --groups "$RUN/tracklet-groups-with-med
   --output "$RUN/tracklet-groups-dbscan"
 ```
 
-The DBSCAN step takes the median map location of each sampled tracklet path. A core tracklet has at least three tracklets, including itself, within a **30-pixel radius**. Density-connected tracklets form clusters. Each tracklet outside those clusters appears as its own group. The review uses the saved mosaic and projected paths and includes the member clips and crops when they were present in the input review.
+The DBSCAN step takes the median map location of each sampled tracklet path. A core tracklet has at least three tracklets, including itself, within a **30-pixel radius**. Density-connected tracklets form clusters. The review retains only cluster members and lists excluded tracklet IDs in `groups.json`. It includes the retained paths, clips, and crops when those assets were present in the input review.
 
 For a new run, pass `--method dbscan` to `group-tracklets` to project the paths and cluster them in one command. Use `group-media` to add the clips and crops to that review.

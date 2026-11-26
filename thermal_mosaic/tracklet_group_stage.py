@@ -25,12 +25,22 @@ def _video_src(index, output):
 def _group_membership_counts(grouping):
     groups = grouping['groups']
     multi = sum(len(group['tracklet_ids']) > 1 for group in groups)
-    return {
+    counts = {
         'group_count': len(groups),
         'multi_track_groups': multi,
         'singleton_groups': len(groups) - multi,
         'tracklets_in_multi_track_groups': sum(len(group['tracklet_ids']) for group in groups if len(group['tracklet_ids']) > 1),
     }
+    if 'discarded_tracklet_ids' in grouping:
+        counts.update(retained_mapped_tracklets=len(grouping['membership']),
+                      discarded_singletons=len(grouping['discarded_tracklet_ids']))
+    return counts
+
+
+def _write_projected_tracklets(path, tracks):
+    with path.open('x', encoding='utf-8') as handle:
+        for track in tracks:
+            handle.write(json.dumps(track, allow_nan=False, separators=(',', ':')) + '\n')
 
 
 def _group_counts(projection, grouping):
@@ -62,9 +72,11 @@ def run_tracklet_group_stage(args):
     cluster = group_tracklets_dbscan if getattr(args, 'method', 'complete-linkage') == 'dbscan' else group_tracklets
     grouping = cluster(projection['tracks'])
     counts = _group_counts(projection, grouping)
-    if (len(grouping['membership']) != counts['mapped_tracklets'] or
+    discarded = set(grouping.get('discarded_tracklet_ids', ()))
+    if (len(grouping['membership']) + len(discarded) != counts['mapped_tracklets'] or
             len(grouping['unmapped_tracklet_ids']) != counts['unmapped_tracklets']):
         raise ValueError('Grouping must account for every original tracklet exactly once.')
+    projected = [track for track in projection['tracks'] if track['tracklet_id'] not in discarded]
     summary = {
         'status': 'awaiting_review',
         'model_id': projection['model_id'],
@@ -74,7 +86,7 @@ def run_tracklet_group_stage(args):
     }
     data = {
         **grouping,
-        'tracks': projection['tracks'],
+        'tracks': projected,
         'canvas': projection['canvas'],
         'model_id': projection['model_id'],
         'summary': summary,
@@ -87,9 +99,7 @@ def run_tracklet_group_stage(args):
         stage.mkdir()
         copyfile(projection['map_path'], stage / 'mosaic.png')
         projected_path = stage / 'projected_tracklets.jsonl'
-        with projected_path.open('x', encoding='utf-8') as handle:
-            for track in projection['tracks']:
-                handle.write(json.dumps(track, allow_nan=False, separators=(',', ':')) + '\n')
+        _write_projected_tracklets(projected_path, projected)
         groups_path = stage / 'groups.json'
         write_json(groups_path, grouping)
         review = write_tracklet_group_ui(stage, data)

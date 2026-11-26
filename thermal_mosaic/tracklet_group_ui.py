@@ -45,7 +45,7 @@ dialog{width:min(1140px,calc(100% - 28px));max-height:calc(100dvh - 28px);paddin
 <section class="viewer" aria-label="Thermal mosaic">
 <div class="toolbar" aria-label="Map controls">
 <label><input id="only-selected" type="checkbox">Selected group only</label>
-<label><input id="show-singletons" type="checkbox" checked>Include singletons</label>
+<label id="singleton-control"><input id="show-singletons" type="checkbox" checked>Include singletons</label>
 <span class="spacer"></span>
 <button id="zoom-out" type="button" class="zoom" aria-label="Zoom out">−</button>
 <span id="zoom-label"></span>
@@ -155,6 +155,10 @@ APP = '''
     return value.toLocaleString();
   }
 
+  function countLabel(value, singular) {
+    return `${count(value)} ${singular}${value === 1 ? "" : "s"}`;
+  }
+
   data.groups.forEach((group, i) => {
     group.color = colors[i % colors.length];
     group.search = `${group.id} ${group.baseline.join(" ")} ${group.members.join(" ")}`.toLowerCase();
@@ -185,8 +189,15 @@ APP = '''
   if (data.dbscan) {
     const clusters = data.groups.filter(group => !group.densityNoise).length;
     const singletons = data.groups.length - clusters;
+    const filtered = data.dbscan.discardedSingletons !== undefined;
+    const trackletCounts = filtered ? [
+      countLabel(mapped, "retained tracklet"),
+      countLabel(data.dbscan.discardedSingletons, "discarded singleton"),
+      countLabel(data.dbscan.unmapped, "unmapped tracklet")
+    ].join(" · ") : `${countLabel(singletons, "singleton")} · ${coverage}`;
+    el("singleton-control").hidden = filtered;
     document.title = el("review-title").textContent = "DBSCAN tracklet groups";
-    el("summary").textContent = `${count(clusters)} ${clusters === 1 ? "cluster" : "clusters"} · ${count(singletons)} ${singletons === 1 ? "singleton" : "singletons"} · ${coverage} · ${data.threshold} map px radius · ${data.dbscan.min_samples}-tracklet core minimum`;
+    el("summary").textContent = `${countLabel(clusters, "cluster")} · ${trackletCounts} · ${data.threshold} map px radius · ${data.dbscan.min_samples}-tracklet core minimum`;
   } else {
     const rule = data.appearance ? `${data.threshold} px spatial cutoff · SIFT checks farther pairs` : `${data.threshold} px cutoff`;
     el("summary").textContent = `${count(grouped)} multi-track groups · ${count(data.groups.length - grouped)} singletons · ${coverage} · ${rule}`;
@@ -743,6 +754,9 @@ def write_tracklet_group_ui(output: Path, data: dict) -> Path:
     policy = data.get('policy', {})
     dbscan = ({'min_samples': policy['min_samples'], 'centers': data['median_map_xy']}
               if policy.get('method') == 'dbscan' else None)
+    if dbscan is not None and 'discarded_tracklet_ids' in data:
+        dbscan['discardedSingletons'] = len(data['discarded_tracklet_ids'])
+        dbscan['unmapped'] = len(data['unmapped_tracklet_ids'])
     payload = {
         'canvas': {key: data['canvas'][key] for key in ('width', 'height')},
         'threshold': data['threshold_px'],

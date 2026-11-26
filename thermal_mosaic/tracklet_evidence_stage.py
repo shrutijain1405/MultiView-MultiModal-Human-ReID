@@ -63,14 +63,24 @@ def _load_groups(group_run):
     groups = grouping['groups']
     group_ids = [group['group_id'] for group in groups]
     members = [(tracklet_id, group['group_id']) for group in groups for tracklet_id in group['tracklet_ids']]
+    path_ids = {track['tracklet_id'] for track in projected}
+    discarded = grouping.get('discarded_tracklet_ids', [])
     if (len(group_ids) != len(set(group_ids)) or any(not group['tracklet_ids'] for group in groups)
             or len(members) != len(dict(members)) or dict(members) != grouping['membership']
-            or len({track['tracklet_id'] for track in projected}) != len(projected)
+            or len(path_ids) != len(projected)
             or set(grouping['membership']) != {track['tracklet_id'] for track in projected if track['observations']}
             or sorted(grouping['unmapped_tracklet_ids']) != sorted(track['tracklet_id'] for track in projected
                                                                   if not track['observations'])
             or grouping['threshold_px'] != summary['threshold_px']):
         raise ValueError('The group membership and saved projected paths disagree.')
+    if 'discarded_tracklet_ids' in grouping:
+        counts = summary['counts']
+        if (len(discarded) != len(set(discarded)) or not path_ids.isdisjoint(discarded)
+                or any(len(group['tracklet_ids']) < 2 for group in groups)
+                or len(discarded) != counts['discarded_singletons']
+                or len(members) != counts['retained_mapped_tracklets']
+                or len(members) + len(discarded) != counts['mapped_tracklets']):
+            raise ValueError('Discarded tracklets disagree with the retained group roster.')
     return summary_path, summary, artifacts, grouping, projected
 
 
