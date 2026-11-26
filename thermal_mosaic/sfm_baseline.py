@@ -12,9 +12,8 @@ import time
 import cv2
 import numpy as np
 
-from .alignment import FrameCache
 from .io import load_boxes, sha256, write_json
-from .refine_alignment import _canonical, _file, _read_json, _verify_lineage
+from .native_keyframes import FrameCache, _canonical, _file, _read_json, _verify_lineage
 
 
 PYCOLMAP_VERSION = '4.2.1'

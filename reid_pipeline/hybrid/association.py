@@ -1,7 +1,7 @@
 """Conservative one-to-one association with explicit unmatched choices."""
 import numpy as np
 from scipy.optimize import linear_sum_assignment
-from ..masks import iou as mask_iou, bbox, decode
+from ..masks import bbox, decode
 
 def xyxy_iou(a, b):
     ix = max(0., min(a[2], b[2]) - max(a[0], b[0]))
@@ -41,29 +41,3 @@ def match_visible_tracks(detections, observations, cfg):
         remaining=[d for j,d in enumerate(detections) if j not in used],
         conflicted_detection_ids=[d['detection_id'] for j,d in enumerate(detections) if j not in used and eligible[:,j].any()],
         trajectory_ids=tids, detection_ids=[d['detection_id'] for d in detections], scores=scores.tolist())
-
-def temporal_evidence(a, b, index, cfg, excluded=()):
-    shared = sorted(set(map(int,a)) & set(map(int,b)) - set(excluded))
-    # Map keys to integers so JSON checkpoint round-trips preserve behavior.
-    a = {int(k):v for k,v in a.items()}; b = {int(k):v for k,v in b.items()}
-    overlaps = [mask_iou(a[f],b[f]) for f in shared]
-    span = index['pts'][shared[-1]-1]-index['pts'][shared[0]-1] if shared else 0.
-    median = float(np.median(overlaps)) if overlaps else 0.
-    agreement = sum(x >= cfg['agreement_iou'] for x in overlaps)/len(overlaps) if overlaps else 0.
-    valid = len(shared) >= cfg['min_shared_frames'] and span + 1e-8 >= cfg['evidence_span_s'] and median >= cfg['median_mask_iou'] and agreement >= cfg['agreement_fraction']
-    return dict(valid=bool(valid), score=median, agreement=agreement, span_s=span, frames=shared, ious=overlaps)
-
-def validate_chunk_handoff(previous, current, index, cfg, excluded=()):
-    left = sorted(previous); right = sorted(current)
-    scores = np.zeros((len(left),len(right))); gates = np.zeros_like(scores,dtype=bool); evidence = []
-    for i,a in enumerate(left):
-        for j,b in enumerate(right):
-            ev = temporal_evidence(previous[a],current[b],index,cfg,excluded)
-            scores[i,j] = ev['score']; gates[i,j] = ev['valid']
-            evidence.append(dict(previous_id=a,current_id=b,**ev))
-    pairs = assign(scores,gates,cfg['score_margin'])
-    accepted = {(left[i],right[j]) for i,j in pairs}
-    expected = set(left) & set(right)
-    failed = sorted(t for t in expected if (t,t) not in accepted)
-    return dict(accepted=not failed, unverified_ids=failed, pairs=sorted(accepted), evidence=evidence,
-                excluded_frames=sorted(excluded))

@@ -120,13 +120,10 @@ class SfmReviewTests(unittest.TestCase):
         self.assertIn("No 3D layout to display",page.read_text())
         self.assertIn("submission list is available",page.read_text())
 
-    def test_sources_are_unchanged_and_local_loop_link_is_portable(self):
+    def test_sources_are_unchanged(self):
         self.fixture()
         before = {path.name:hashlib.sha256(path.read_bytes()).hexdigest() for path in self.root.glob("*.json")}
-        loop = self.root.parent/"loop audit.html"
-        loop.write_text("<html>loop review</html>")
-        page = REVIEW.write_sfm_review(self.root,loop)
-        self.assertIn('href="../loop%20audit.html"',page.read_text())
+        REVIEW.write_sfm_review(self.root)
         for name,digest in before.items():
             self.assertEqual(hashlib.sha256((self.root/name).read_bytes()).hexdigest(),digest)
         self.assertEqual(self.data()["source_sha256"],before)

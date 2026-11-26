@@ -28,28 +28,16 @@ def query_schedule(index, start, end, interval=5.0):
                             source_video_pts_seconds=pts[first], targets_s=[start], bootstrap=True)
     return dict(sorted(result.items()))
 
-def plan_chunks(index, start, end, duration=20.0, overlap=2.0):
+def plan_chunks(index, start, end, duration=20.0):
     validate_index(index)
-    if not 0 <= overlap < duration or not math.isfinite(start) or not start < end <= index['duration'] + 1e-8:
+    if not 0 < duration < math.inf or not math.isfinite(start) or not start < end <= index['duration'] + 1e-8:
         raise ValueError('Invalid chunk interval')
-    pts = index['pts']; lo = bisect_left(pts, start); final = bisect_left(pts, end); owned = lo
+    pts = index['pts']; lo = bisect_left(pts, start); final = bisect_left(pts, end)
     if lo >= final: raise ValueError('Empty interval')
-    if overlap == 0:
-        chunks=[]
-        # Wall-clock boundaries prevent VFR rounding from shifting query anchors.
-        for n in range(1, math.ceil((end-start)/duration)+1):
-            hi=min(final,bisect_left(pts,min(end,start+n*duration)))
-            if hi>lo:
-                chunks.append(dict(id=f'f{lo+1:06d}-{hi:06d}',start=lo,stop=hi,owned_start=lo))
-                lo=hi
-        return chunks
     chunks = []
-    while lo < final:
-        hi = min(final, bisect_left(pts, pts[lo] + duration))
-        if hi <= owned: raise ValueError('Chunk adds no owned frames; increase duration')
-        chunks.append(dict(id=f'f{lo+1:06d}-{hi:06d}', start=lo, stop=hi, owned_start=owned))
-        if hi == final: break
-        nxt = bisect_left(pts, pts[lo] + duration - overlap)
-        if not lo < nxt < hi: raise ValueError('No shared frames for chunk overlap')
-        owned = hi; lo = nxt
+    for n in range(1, math.ceil((end-start)/duration)+1):
+        hi=min(final,bisect_left(pts,min(end,start+n*duration)))
+        if hi>lo:
+            chunks.append(dict(id=f'f{lo+1:06d}-{hi:06d}',start=lo,stop=hi,owned_start=lo))
+            lo=hi
     return chunks

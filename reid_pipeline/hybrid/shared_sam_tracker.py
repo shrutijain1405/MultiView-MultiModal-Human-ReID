@@ -1,8 +1,12 @@
 """Multi-object SAM3 tracker session; retirement adapter pinned to Transformers 5.6.2."""
 from collections import OrderedDict
-import hashlib,inspect
+import gc
+import hashlib
+import inspect
+from pathlib import Path
+
 import numpy as np
-from .sam_tracker import SamTracker
+
 from ..common import require_memory
 from ..masks import encode
 
@@ -24,16 +28,48 @@ def retire_object(session,obj_id):
     session.obj_ids=list(session._obj_id_to_idx)
     session.obj_with_new_inputs=[oid for oid in session.obj_with_new_inputs if oid!=obj_id]
 
-class SharedSamTracker(SamTracker):
+class SharedSamTracker:
+    def __init__(self, cfg, before_device_transfer=None):
+        self.cfg = cfg
+        self.model = None
+        self.processor = None
+        self.before_device_transfer = before_device_transfer
+
     def load(self):
-        if self.model is not None:return
+        if self.model is not None:
+            return
+        import torch
+        from transformers import AutoConfig, Sam3TrackerVideoModel, Sam3TrackerVideoProcessor
         from transformers.models.sam3_tracker_video import modeling_sam3_tracker_video as module
-        from pathlib import Path
-        if hashlib.sha256(Path(inspect.getfile(module)).read_bytes()).hexdigest()!=MODEL_SHA256:
+
+        if hashlib.sha256(Path(inspect.getfile(module)).read_bytes()).hexdigest() != MODEL_SHA256:
             raise RuntimeError('SAM tracker source changed; retirement adapter requires revalidation')
-        super().load()
+        require_memory(self.cfg['minimum_available_memory_gib'])
+        options = dict(revision=self.cfg['sam_revision'], local_files_only=self.cfg['local_files_only'])
+        config = AutoConfig.from_pretrained(self.cfg['sam_model'], **options)
+        model, info = Sam3TrackerVideoModel.from_pretrained(
+            self.cfg['sam_model'], config=config, dtype=getattr(torch, self.cfg['dtype']),
+            output_loading_info=True, **options)
+        if info.get('missing_keys') or info.get('mismatched_keys') or info.get('error_msgs'):
+            raise RuntimeError(f'Incomplete PVS checkpoint load: {info}')
+        self.loading_info = {key: sorted(value) if isinstance(value, set) else value for key, value in info.items()}
+        self.processor = Sam3TrackerVideoProcessor.from_pretrained(self.cfg['sam_model'], **options)
+        if self.before_device_transfer is not None:
+            self.before_device_transfer()
+        self.model = model.to(self.cfg['device']).eval()
+
     def session(self,images,start_frame):
         self.load();return SharedSession(self,images,start_frame)
+
+    def close(self):
+        import torch
+
+        self.model = None
+        self.processor = None
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
 
 class SharedSession:
     def __init__(self,backend,images,start_frame):

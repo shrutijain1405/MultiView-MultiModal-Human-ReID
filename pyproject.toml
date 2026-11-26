@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "video-mosaic-pipeline"
 version = "0.7.1"
-description = "Person tracklets and a review-gated COLMAP panorama from video"
+description = "Hybrid person tracklets, COLMAP mosaics, DBSCAN groups, and identity evaluation"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "opencv-python-headless>=4.8", "Pillow>=9", "scipy>=1.10"]
 
@@ -15,8 +15,6 @@ tracking = ["torch==2.11.0", "torchvision==0.26.0", "transformers==5.6.2", "acce
 
 [project.scripts]
 video-panorama = "thermal_mosaic.workflow:main"
-video-mosaic = "thermal_mosaic.cli:main"
-video-mosaic-sfm-review = "thermal_mosaic.sfm_review:main"
 video-mosaic-explorer = "thermal_mosaic.map_explorer:main"
 
 [tool.setuptools.packages.find]

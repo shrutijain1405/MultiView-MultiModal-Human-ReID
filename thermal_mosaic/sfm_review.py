@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-import argparse
 from collections import defaultdict
 import hashlib
 import html
 import json
 import math
-import os
 from pathlib import Path
-from urllib.parse import quote
 
 
 MAX_DISPLAY_POINTS = 10000
@@ -209,7 +206,7 @@ def _distribution(value, unit=""):
     return f"median {_fmt(value.get('median'))}{unit}; p10 {_fmt(value.get('p10'))}{unit}; p90 {_fmt(value.get('p90'))}{unit}; finite {value.get('finite_count', 'unknown')} / {value.get('count', 'unknown')}"
 
 
-def write_sfm_review(run_dir, loop_audit=None):
+def write_sfm_review(run_dir):
     root = Path(run_dir).expanduser().resolve()
     if not root.is_dir():
         raise ValueError("SfM output directory does not exist.")
@@ -260,13 +257,6 @@ def write_sfm_review(run_dir, loop_audit=None):
 <p>Invalid or nonpositive-depth observations: {_h(model.get('invalid_or_nonpositive_depth_observations', 'unknown'))}. Observation coverage uses the recorded image-grid occupancy; it does not measure mapped ground area.</p>
 <h3>Self-estimated cameras</h3><div class="scroll"><table><thead><tr><th>Camera</th><th>Model / native raster</th><th>Numerically valid</th><th>Focal / max raster side</th><th>Focal / heuristic start</th><th>Parameters</th></tr></thead><tbody>{''.join(camera_rows)}</tbody></table></div><p>The focal and distortion estimates are inferred from these images. Numerical bounds do not remove planar or weak-parallax calibration ambiguity.</p>
 <details><summary>Registered frame diagnostics</summary><div class="scroll frame-table"><table><thead><tr><th>Frame ID</th><th>Relative seconds</th><th>Finite pose</th><th>Tracked observations</th><th>Grid coverage fraction</th><th>Fitted residuals</th></tr></thead><tbody>{''.join(frame_rows)}</tbody></table></div></details></section>''')
-    link = ''
-    if loop_audit is not None:
-        target = Path(loop_audit).expanduser().resolve()
-        if not target.is_file() or target.suffix.lower() not in (".html", ".htm"):
-            raise ValueError("The optional loop-audit link must name an existing local HTML report.")
-        relative = Path(os.path.relpath(target, root)).as_posix()
-        link = f'<p><a href="{_h(quote(relative, safe="/.-_"))}">Open the separate loop audit</a></p>'
     status = summary.get("status", "unknown")
     denominator = len(records) if authoritative else summary.get("submitted_image_count")
     fraction = len(registered)/denominator if isinstance(denominator, int) and denominator > 0 else None
@@ -281,7 +271,7 @@ def write_sfm_review(run_dir, loop_audit=None):
             "maximum_cameras_per_model": MAX_DISPLAY_CAMERAS,"equal_axis_scale": True,
             "projection_bounds": "one cubic bound per model over all finite supplied points and camera centers",
             "timeline": "all submitted frames included, aggregated into display pixel bins; no interpolation"}}
-    body = f'''<div class="muted">THERMAL STRUCTURE-FROM-MOTION BASELINE · REVIEW ONLY</div><h1>Sparse 3D reconstruction review</h1><div class="notice"><b>Status: {_h(status)}. {_h(lead)}</b><p>This is a diagnostic benchmark, not an approved map. A registered camera belongs only to its model's relative coordinate system. Missing registrations have no inferred pose.</p>{failed}</div>{link}
+    body = f'''<h1>Sparse 3D reconstruction review</h1><div class="notice"><b>Status: {_h(status)}. {_h(lead)}</b><p>A registered camera belongs to its model's relative coordinate system. Review the registration before fitting a plane.</p>{failed}</div>
 <div class="cards"><div><h3>Recorded unique coverage</h3><p>{_fmt(fraction*100 if fraction is not None else None)}% of submitted images</p></div><div><h3>Independent models</h3><p>{len(models)}</p></div><div><h3>Unregistered submitted frames</h3><p>{len(timeline['unregistered_frame_ids']) if authoritative else 'unavailable'}</p></div></div>
 <section><h2>Registration over the submitted video samples</h2><img class="wide" src="{_h(timeline['path'])}" alt="Registration timeline by independent reconstruction model"><p>Each tick represents one or more submitted keyframes in the same display pixel bin. The lower row shows frames absent from every model when the submission list is available. A frame can occur in more than one model; unique coverage uses the union. Rows are separate reconstructions, not a shared trajectory. No unregistered interval is interpolated.</p><p>{_h(' '.join(warnings))}</p></section>
 {''.join(sections) if sections else '<section><h2>No 3D layout to display</h2><p>No camera path or 3D point cloud is invented for an absent or failed reconstruction. Consult the recorded status and evidence below.</p></section>'}
@@ -296,15 +286,3 @@ def write_sfm_review(run_dir, loop_audit=None):
     destination = _safe_file(root,"review.html")
     destination.write_text(page,encoding="utf-8")
     return destination
-
-
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--run", required=True, type=Path)
-    parser.add_argument("--loop-audit", type=Path)
-    args = parser.parse_args()
-    print(write_sfm_review(args.run, args.loop_audit))
-
-
-if __name__ == "__main__":
-    main()

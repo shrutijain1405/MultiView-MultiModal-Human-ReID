@@ -195,7 +195,7 @@ def load_sparse_models(inputs):
 
 
 def verify_approved_masks(inputs):
-    from .alignment import FrameCache
+    from .native_keyframes import FrameCache
     from .sfm_baseline import inspect_sfm_inputs
 
     approved = inspect_sfm_inputs(inputs['run'], inputs['cache'])

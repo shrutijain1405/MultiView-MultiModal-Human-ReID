@@ -17,7 +17,7 @@ main{display:grid;grid-template-columns:minmax(0,2.45fr) minmax(300px,1fr);heigh
 .viewer{min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:#090b0d;border-right:1px solid #343d47}
 .toolbar{display:flex;align-items:center;gap:7px;padding:8px 12px;background:#1b2229;border-bottom:1px solid #343d47;flex-wrap:wrap;color:#dce5ee}
 .toolbar label{display:inline-flex;align-items:center;gap:5px;font-size:.84rem;cursor:pointer}.toolbar input{margin:0}
-.toolbar label+label{margin-left:7px}.toolbar .spacer{flex:1;min-width:6px}button,input[type=search],select{font:inherit;color:inherit;border:1px solid #414d58;background:#222b34;border-radius:6px}
+.toolbar .spacer{flex:1;min-width:6px}button,input[type=search],select{font:inherit;color:inherit;border:1px solid #414d58;background:#222b34;border-radius:6px}
 button{padding:4px 9px;cursor:pointer}button:hover{background:#2e3c48}button:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid #83d5ef;outline-offset:-2px}
 button:disabled{opacity:.45;cursor:default}.zoom{min-width:32px;font-size:1rem;line-height:1.35}#zoom-label{min-width:42px;color:#afbbc8;text-align:center;font-variant-numeric:tabular-nums;font-size:.8rem}
 .map-region{position:relative;min-height:0;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas.dragging{cursor:grabbing}
@@ -31,7 +31,7 @@ input[type=search]{padding:6px 9px;min-width:120px;flex:1.6;font-size:.83rem}inp
 .detail-head,.source-controls{display:flex;align-items:center;justify-content:space-between;gap:8px}.detail-head button{font-size:.78rem}.details .muted,.help{font-size:.81rem}.help{padding:8px}
 .member-label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px}.member-label select{padding:4px 6px;min-width:0}
 .source-controls input{flex:1;min-width:0;margin:0;accent-color:#85cadf}.source-controls button{font-size:.85rem}
-#frame-info{font-size:.85rem;font-variant-numeric:tabular-nums}#video{display:block;width:100%;max-height:220px;background:#080a0c}#video[hidden]{display:none}details summary{color:#b9c9d6;cursor:pointer;font-size:.83rem}#pair-list{margin:6px 0 0;padding-left:16px;font-variant-numeric:tabular-nums}#pair-list li{overflow-wrap:anywhere;padding:2px 0}
+#frame-info{font-size:.85rem;font-variant-numeric:tabular-nums}#video{display:block;width:100%;max-height:220px;background:#080a0c}#video[hidden]{display:none}
 #evidence-brief{display:grid;gap:8px}#evidence-brief button{justify-self:start}#evidence-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}#evidence-strip button{min-width:0;padding:0;overflow:hidden;background:#080b0e}#evidence-strip img{display:block;width:100%;height:48px;object-fit:contain}
 dialog{width:min(1140px,calc(100% - 28px));max-height:calc(100dvh - 28px);padding:0;border:1px solid #435564;border-radius:12px;color:#edf0f3;background:#161b20;overflow:auto}dialog::backdrop{background:#06090cd1}
 .evidence-header{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:14px;padding:13px 20px;background:#1d2730;border-bottom:1px solid #3a4752}.evidence-header h2{font-size:1.24rem}.evidence-header button{flex:none}
@@ -45,7 +45,6 @@ dialog{width:min(1140px,calc(100% - 28px));max-height:calc(100dvh - 28px);paddin
 <section class="viewer" aria-label="Thermal mosaic">
 <div class="toolbar" aria-label="Map controls">
 <label><input id="only-selected" type="checkbox">Selected group only</label>
-<label id="singleton-control"><input id="show-singletons" type="checkbox" checked>Include singletons</label>
 <span class="spacer"></span>
 <button id="zoom-out" type="button" class="zoom" aria-label="Zoom out">−</button>
 <span id="zoom-label"></span>
@@ -81,7 +80,6 @@ dialog{width:min(1140px,calc(100% - 28px));max-height:calc(100dvh - 28px);paddin
 <button id="seek" type="button" hidden>Open frame in video</button>
 <video id="video" controls playsinline preload="metadata" hidden></video>
 <p id="video-error" class="muted" hidden></p>
-<details id="pairs" hidden><summary id="pair-heading">Pairwise distances</summary><ul id="pair-list"></ul></details>
 </section>
 </aside>
 </main>
@@ -129,7 +127,6 @@ APP = '''
   const medianPositions = new Map(Object.entries(data.dbscan?.centers ?? {}));
   const colors = ["#61dafb", "#ffd166", "#ee87b4", "#72e2a4", "#bfadff", "#ff9d69", "#6ae7db", "#eeed80", "#84abff", "#faa9f3", "#afdf75", "#ff8b91"];
   const membership = new Map();
-  const showSingletons = el("show-singletons");
   const onlySelected = el("only-selected");
   const search = el("search");
   const list = el("groups");
@@ -161,8 +158,7 @@ APP = '''
 
   data.groups.forEach((group, i) => {
     group.color = colors[i % colors.length];
-    group.search = `${group.id} ${group.baseline.join(" ")} ${group.members.join(" ")}`.toLowerCase();
-    group.solo = group.members.length === 1;
+    group.search = `${group.id} ${group.members.join(" ")}`.toLowerCase();
     group.members.forEach(id => membership.set(id, group));
   });
 
@@ -182,32 +178,23 @@ APP = '''
     track.dots = dots;
   });
 
-  const grouped = data.groups.filter(group => !group.solo).length;
   const projected = data.tracks.reduce((sum, track) => sum + track.points.length, 0);
-  const mapped = data.tracks.filter(track => track.points.length > 0).length;
-  const coverage = `${count(mapped)} of ${count(data.tracks.length)} tracklets projected`;
+  const overview = [
+    countLabel(data.groups.length, data.dbscan ? "cluster" : "group"),
+    countLabel(membership.size, "retained tracklet"),
+    countLabel(data.discardedSingletons, "discarded singleton"),
+    countLabel(data.unmapped, "unmapped tracklet")
+  ];
   if (data.dbscan) {
-    const clusters = data.groups.filter(group => !group.densityNoise).length;
-    const singletons = data.groups.length - clusters;
-    const filtered = data.dbscan.discardedSingletons !== undefined;
-    const trackletCounts = filtered ? [
-      countLabel(mapped, "retained tracklet"),
-      countLabel(data.dbscan.discardedSingletons, "discarded singleton"),
-      countLabel(data.dbscan.unmapped, "unmapped tracklet")
-    ].join(" · ") : `${countLabel(singletons, "singleton")} · ${coverage}`;
-    el("singleton-control").hidden = filtered;
     document.title = el("review-title").textContent = "DBSCAN tracklet groups";
-    el("summary").textContent = `${countLabel(clusters, "cluster")} · ${trackletCounts} · ${data.threshold} map px radius · ${data.dbscan.min_samples}-tracklet core minimum`;
-  } else {
-    const rule = data.appearance ? `${data.threshold} px spatial cutoff · SIFT checks farther pairs` : `${data.threshold} px cutoff`;
-    el("summary").textContent = `${count(grouped)} multi-track groups · ${count(data.groups.length - grouped)} singletons · ${coverage} · ${rule}`;
+    overview.push(`${data.threshold} map px radius`, `${data.dbscan.min_samples}-tracklet core minimum`);
   }
+  el("summary").textContent = overview.join(" · ");
   el("map-message").textContent = `${count(projected)} projected detections`;
 
   function enabled(track) {
     const group = membership.get(track.id);
-    return !!group && (showSingletons.checked || !group.solo || group.id === selected)
-      && (!onlySelected.checked || group.id === selected);
+    return !!group && (!onlySelected.checked || group.id === selected);
   }
 
   function repaint() {
@@ -227,7 +214,7 @@ APP = '''
       function draw(track) {
         const group = membership.get(track.id);
         const active = group.id === selected;
-        context.globalAlpha = active ? 0.97 : selected ? 0.20 : group.solo ? 0.53 : 0.83;
+        context.globalAlpha = active ? 0.97 : selected ? 0.20 : 0.83;
         const thickness = track.id === selectedTrack ? 2.8 : active ? 2.0 : 1.35;
         context.strokeStyle = "#17202a";
         context.lineWidth = (thickness + 1.6) / scale;
@@ -345,8 +332,7 @@ APP = '''
   function renderList() {
     const query = search.value.trim().toLowerCase();
     const fragment = document.createDocumentFragment();
-    const choices = data.groups.filter(group => (showSingletons.checked || !group.solo || group.id === selected)
-      && group.search.includes(query));
+    const choices = data.groups.filter(group => group.search.includes(query));
     choices.forEach(group => {
       const row = document.createElement("button");
       row.className = "group";
@@ -358,9 +344,9 @@ APP = '''
       marker.className = "dot";
       marker.style.setProperty("--dot", group.color);
       const label = document.createElement("strong");
-      label.textContent = group.solo ? `${group.id} · ${group.members[0]}` : group.id;
+      label.textContent = group.id;
       const metadata = document.createElement("small");
-      metadata.textContent = group.solo ? "Singleton" : `${group.members.length} tracklets`;
+      metadata.textContent = countLabel(group.members.length, "tracklet");
       row.append(marker, label, metadata);
       fragment.append(row);
     });
@@ -510,27 +496,11 @@ APP = '''
     el("empty").hidden = true;
     ["detail-head", "group-stats", "member-field", "member-stats", "source-controls", "frame-info"].forEach(id => { el(id).hidden = false; });
     el("group-title").textContent = group.id;
-    if (data.dbscan) {
-      el("group-stats").textContent = group.densityNoise ? "1 tracklet · density outlier" : `${count(group.members.length)} tracklets`;
-    } else {
-      el("group-stats").textContent = group.solo ? "1 tracklet" : `${group.members.length} tracklets · widest pair ${group.diameter.toFixed(1)} map px`;
-    }
-    if (group.baseline.length > 1) {
-      el("group-stats").textContent += ` · merged ${group.baseline.join(", ")}`;
-    }
+    el("group-stats").textContent = countLabel(group.members.length, "tracklet");
     renderEvidenceBrief(group);
     const options = group.members.map(id => new Option(id, id));
     member.replaceChildren(...options);
     member.value = selectedTrack;
-    el("pairs").hidden = !group.pairs.length;
-    const pairs = group.pairs.slice().sort((first, second) => second[2] - first[2]).slice(0, 100);
-    el("pair-heading").textContent = group.pairs.length > pairs.length ? `Widest ${pairs.length} of ${count(group.pairs.length)} pairs` : "Pairwise distances";
-    el("pair-list").replaceChildren(...pairs.map(([first, second, distance, verification]) => {
-      const item = document.createElement("li");
-      const evidence = verification === "sift" ? " · SIFT verified" : "";
-      item.textContent = `${first} ↔ ${second} · ${distance.toFixed(1)} px${evidence}`;
-      return item;
-    }));
     renderFrame();
   }
 
@@ -660,10 +630,9 @@ APP = '''
     event.preventDefault();
   });
   search.addEventListener("input", renderList);
-  showSingletons.addEventListener("change", () => { renderList(); repaint(); });
   onlySelected.addEventListener("change", () => {
     if (onlySelected.checked && selected === null) {
-      const first = data.groups.find(group => showSingletons.checked || !group.solo);
+      const first = data.groups[0];
       if (first) chooseGroup(first.id);
     }
     repaint();
@@ -754,23 +723,16 @@ def write_tracklet_group_ui(output: Path, data: dict) -> Path:
     policy = data.get('policy', {})
     dbscan = ({'min_samples': policy['min_samples'], 'centers': data['median_map_xy']}
               if policy.get('method') == 'dbscan' else None)
-    if dbscan is not None and 'discarded_tracklet_ids' in data:
-        dbscan['discardedSingletons'] = len(data['discarded_tracklet_ids'])
-        dbscan['unmapped'] = len(data['unmapped_tracklet_ids'])
     payload = {
         'canvas': {key: data['canvas'][key] for key in ('width', 'height')},
         'threshold': data['threshold_px'],
         'video': video,
-        'appearance': bool(data.get('appearance')),
         'dbscan': dbscan,
+        'discardedSingletons': len(data.get('discarded_tracklet_ids', ())),
+        'unmapped': len(data['unmapped_tracklet_ids']),
         'evidence': _evidence_payload(data['evidence']) if data.get('evidence') is not None else None,
         'groups': [
-            {'id': str(group['group_id']), 'members': [str(value) for value in group['tracklet_ids']],
-             'diameter': group['diameter_px'],
-             'densityNoise': bool(group.get('density_noise')),
-             'baseline': group.get('baseline_group_ids', []),
-             'pairs': [[str(pair['tracklet_ids'][0]), str(pair['tracklet_ids'][1]), pair['distance_px'], pair.get('verification')]
-                       for pair in group.get('pair_distances', ())]}
+            {'id': str(group['group_id']), 'members': [str(value) for value in group['tracklet_ids']]}
             for group in data['groups']
         ],
         'tracks': [

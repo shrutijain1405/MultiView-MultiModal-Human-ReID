@@ -77,10 +77,6 @@ def configure(video, qwen_model, sam_model, *, device, dtype, prompt_file):
         'prompt': prompt,
         'device': device,
         'dtype': dtype or ('float32' if device == 'cpu' else DEFAULTS['dtype']),
-        'query_interval_s': 1.0,
-        'tracking_mode': 'simple_tracklets',
-        'qwen_retries': 0,
-        'invalid_qwen_policy': 'no_evidence',
     }
     return config, _check_runtime(config)
 

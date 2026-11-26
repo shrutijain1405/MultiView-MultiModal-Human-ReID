@@ -79,15 +79,12 @@ def run_mosaic_stage(
     native = run / 'alignment' / 'colmap_native'
     sfm = run / 'sfm' / 'colmap'
     if stage == 'colmap':
-        from .alignment import approval_inputs
-        from .sfm_baseline import VOCAB_TREE_SHA256, _runtime
+        from .native_keyframes import prepare_native_keyframes
+        from .sfm_baseline import VOCAB_TREE_SHA256, _runtime, run_sfm_baseline
         from .sfm_review import write_sfm_review
 
         if sfm.exists():
             raise ValueError(f'COLMAP output already exists at {sfm}; use a new run to reconstruct again.')
-        _, _, _, tracking, _, _, _ = approval_inputs(run)
-        if len(json.loads((tracking / 'keyframes.json').read_text())) < 2:
-            raise ValueError('COLMAP needs at least two approved keyframes with overlapping imagery.')
         if vocabulary_tree is None:
             raise ValueError('Provide the pinned COLMAP vocabulary with --vocab-tree.')
         vocabulary_tree = Path(vocabulary_tree).expanduser().resolve()
@@ -95,9 +92,9 @@ def run_mosaic_stage(
             raise ValueError('Provide the pinned COLMAP vocabulary tree with its expected SHA-256.')
         _runtime()
         if not (native / 'prepared.json').is_file():
-            _run_command(['align', *video_options, '--name', native.name, '--prepare-only'])
-        _run_command(['sfm-baseline', '--run', str(run), '--native-cache', str(native),
-                      '--output', str(sfm), '--vocab-tree', str(vocabulary_tree), '--threads', str(threads)])
+            prepare_native_keyframes(run, native, ffmpeg=ffmpeg, threads=threads)
+        run_sfm_baseline(Namespace(run=run, native_cache=native, output=sfm,
+                                   vocab_tree=vocabulary_tree, threads=threads))
         return write_sfm_review(sfm)
 
     if sfm_approved is not True:

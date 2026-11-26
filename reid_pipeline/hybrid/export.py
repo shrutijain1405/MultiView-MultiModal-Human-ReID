@@ -1,9 +1,8 @@
-"""Publication compatible with existing evaluation and review utilities."""
 from collections import defaultdict
 from pathlib import Path
 import json
 from ..common import write_json
-from ..export import save_assembly, export_crops
+from ..export import save_assembly
 from ..video import frame_duration
 
 def write_jsonl(path,rows):
@@ -15,7 +14,7 @@ def write_jsonl(path,rows):
         import os;os.fsync(f.fileno())
     tmp.replace(path)
 
-def publish(run,index,cfg,chunks,registry):
+def publish(run,index,chunks,registry):
     rows=[];events=[];frames=[];associations=[];by_track=defaultdict(list)
     for chunk in chunks:
         rows.extend(chunk['rows']);events.extend(chunk['events']);frames.extend(chunk['processed_frames'])
@@ -29,7 +28,7 @@ def publish(run,index,cfg,chunks,registry):
         tracks.append(dict(tracklet_id=tid,trajectory_id=items[0]['trajectory_id'],
             start_frame=items[0]['source_video_frame'],end_frame=items[-1]['source_video_frame'],
             start_time=items[0]['source_video_pts_seconds'],end_time=items[-1]['source_video_pts_seconds'],
-            observation_count=len(items),observed_seconds=observed,reid_eligible=observed>=cfg['minimum_reid_observed_seconds'],
+            observation_count=len(items),observed_seconds=observed,
             local_tracklets=[],quality_flags=[]))
     rows.sort(key=lambda r:(r['source_video_frame'],r['tracklet_id']))
     save_assembly(run,dict(predictions=rows,tracklets=tracks,associations=associations),index)
@@ -37,9 +36,7 @@ def publish(run,index,cfg,chunks,registry):
     write_jsonl(Path(run)/'events.jsonl',events)
     write_jsonl(Path(run)/'associations.jsonl',associations)
     write_jsonl(Path(run)/'processed_frames.jsonl',[dict(source_video_frame=f,source_video_pts_seconds=index['pts'][f-1]) for f in sorted(frames)])
-    # Existing evaluator reads complete chunks. Publish owned ranges only.
     for chunk in chunks:
         c=chunk['chunk']
         write_json(Path(run)/'chunks'/f"{c['id']}.json",dict(status='complete',chunk=dict(c,start=c['owned_start'])))
-    if cfg['export_crops']:export_crops(run,rows,index,cfg)
     return dict(frames=len(frames),observations=len(rows),tracklets=len(tracks),trajectories=len(registry.tracks))

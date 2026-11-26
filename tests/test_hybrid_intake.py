@@ -9,8 +9,12 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
+from PIL import Image
 
+from reid_pipeline.hybrid.config import DEFAULTS
+from reid_pipeline.hybrid.detection_cache import DetectionCache
 from reid_pipeline.hybrid.qwen_detector import parse_detections
+from reid_pipeline.hybrid.runner import populate_cache, run_tracking
 from reid_pipeline.masks import encode
 from thermal_mosaic.io import sha256
 from thermal_mosaic.workflow import main
@@ -174,6 +178,51 @@ class HybridIntakeTests(unittest.TestCase):
                 mask_path, frame = raw['mask_ref'].rsplit('#', 1)
                 self.assertEqual(int(frame), normalized['frame_id'])
                 self.assertTrue((archived / mask_path).is_file())
+
+    def test_resume_preserves_completed_disjoint_chunks_and_rejects_config_changes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = {**DEFAULTS, 'chunk_duration_s': 2.0, 'minimum_chunk_s': 1.0,
+                      'qwen_model': 'mock', 'qwen_revision': 'mock', 'prompt': 'person'}
+            index = {'sha256': 'mock-source', 'pts': [0.0, 1.0, 2.0, 3.0],
+                     'duration': 4.0, 'frame_count': 4, 'width': 48, 'height': 32}
+            frames = [Image.new('RGB', (48, 32)) for _ in index['pts']]
+
+            def images(_, first, stop):
+                return frames[first - 1:stop - 1]
+
+            cache = DetectionCache(root / 'cache', index, config)
+            populate_cache(index, config, cache, 0.0, 4.0, FakeQwenDetector(config), image_loader=images)
+            interrupted = FakeSamTracker(config)
+            open_session = interrupted.session
+
+            def interrupt_second_chunk(chunk_frames, first):
+                if first == 3:
+                    raise RuntimeError('Test interruption')
+                return open_session(chunk_frames, first)
+
+            output = root / 'resumed'
+            with patch.object(interrupted, 'session', side_effect=interrupt_second_chunk):
+                with self.assertRaisesRegex(RuntimeError, 'Test interruption'):
+                    run_tracking(index, config, cache, interrupted, output, 0.0, 4.0, image_loader=images)
+
+            self.assertTrue(interrupted.closed)
+            checkpoint = json.loads((output / 'checkpoint.json').read_text())
+            self.assertEqual(len(checkpoint['committed']), 1)
+            with self.assertRaisesRegex(ValueError, 'Resume configuration'):
+                wrong_config = {**config, 'chunk_duration_s': 4.0}
+                run_tracking(index, wrong_config, cache, FakeSamTracker(wrong_config), output,
+                             0.0, 4.0, resume=True, image_loader=images)
+
+            resumed = FakeSamTracker(config)
+            summary = run_tracking(index, config, cache, resumed, output, 0.0, 4.0,
+                                   resume=True, image_loader=images)
+            self.assertEqual([session.first for session in resumed.sessions], [3])
+            self.assertEqual(summary, {'frames': 4, 'observations': 4, 'tracklets': 2, 'trajectories': 2})
+            fresh = root / 'fresh'
+            run_tracking(index, config, cache, FakeSamTracker(config), fresh, 0.0, 4.0, image_loader=images)
+            self.assertEqual((output / 'predictions.jsonl').read_bytes(),
+                             (fresh / 'predictions.jsonl').read_bytes())
 
 
 if __name__ == '__main__':

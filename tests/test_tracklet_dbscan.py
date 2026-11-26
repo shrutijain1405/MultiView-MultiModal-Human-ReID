@@ -1,7 +1,8 @@
 import unittest
 
-from thermal_mosaic.tracklet_dbscan import group_tracklets_dbscan
-from thermal_mosaic.tracklet_grouping import GROUP_DISTANCE_PX
+import numpy as np
+
+from thermal_mosaic.tracklet_dbscan import DBSCAN_RADIUS_PX, MAX_PATH_SAMPLES, _sample_path, group_tracklets_dbscan
 
 
 def track(tracklet_id, *points):
@@ -12,7 +13,7 @@ def track(tracklet_id, *points):
 
 class TrackletDbscanTests(unittest.TestCase):
     def test_density_chain_groups_endpoints_and_discards_noise(self):
-        cutoff = GROUP_DISTANCE_PX
+        cutoff = DBSCAN_RADIUS_PX
         tracks = [track('a', (0, 0)), track('b', (cutoff, 0)), track('c', (2 * cutoff, 0)),
                   track('d', (0, 5 * cutoff)), track('e', (cutoff, 5 * cutoff))]
         result = group_tracklets_dbscan(tracks)
@@ -44,3 +45,17 @@ class TrackletDbscanTests(unittest.TestCase):
                 self.assertEqual(result['median_map_xy'], {})
                 self.assertEqual(result['discarded_tracklet_ids'], discarded)
                 self.assertEqual(result['unmapped_tracklet_ids'], unmapped)
+
+    def test_duplicate_or_invalid_tracks_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'Duplicate tracklet ID'):
+            group_tracklets_dbscan([track('repeat'), track('repeat', (0, 0))])
+        with self.assertRaisesRegex(ValueError, 'finite map XY'):
+            group_tracklets_dbscan([track('invalid', (float('nan'), 1))])
+
+    def test_capped_sampling_retains_original_points_and_time_endpoints(self):
+        points = [(float(x), float(x % 7)) for x in range(200)]
+        path = track('long', *points)
+        sample = _sample_path(list(reversed(path['observations'])))
+        self.assertEqual(len(sample), MAX_PATH_SAMPLES)
+        np.testing.assert_array_equal(sample[[0, -1]], [points[0], points[-1]])
+        self.assertTrue(all(tuple(point) in points for point in sample))

@@ -175,12 +175,6 @@ def group_media_command(args):
     return run_tracklet_evidence_stage(args)
 
 
-def group_appearance_command(args):
-    from .tracklet_appearance_stage import run_tracklet_appearance_stage
-
-    return run_tracklet_appearance_stage(args)
-
-
 def group_dbscan_command(args):
     from .tracklet_dbscan_stage import run_tracklet_dbscan_stage
 
@@ -194,7 +188,10 @@ def evaluate_groups_command(args):
 
 
 def parser():
-    root = argparse.ArgumentParser(prog='video-panorama', description='Person tracklets and a COLMAP mosaic from a video.')
+    root = argparse.ArgumentParser(
+        prog='video-panorama',
+        description='Generate hybrid person tracklets, build a COLMAP mosaic, and group tracklets with DBSCAN.',
+    )
     commands = root.add_subparsers(dest='command', required=True)
     intake = commands.add_parser('prepare', help='Index the video, import or generate person tracklets, and write a review.')
     intake.add_argument('--video', type=Path, required=True)
@@ -242,12 +239,10 @@ def parser():
     localization.add_argument('--threads', type=int, default=4, help='Number of CPU workers.')
     localization.set_defaults(func=localize)
 
-    groups = commands.add_parser('group-tracklets', help='Project person tracklets and review nearby paths on the mosaic.')
+    groups = commands.add_parser('group-tracklets', help='Project person tracklets onto the mosaic and group them with DBSCAN.')
     groups.add_argument('--run', type=Path, required=True, help='Indexed run with normalized tracklets.')
     groups.add_argument('--localization', type=Path, required=True, help='Completed per-frame localization.')
     groups.add_argument('--plane', type=Path, required=True, help='Saved plane preview used by localization.')
-    groups.add_argument('--method', choices=['complete-linkage', 'dbscan'], default='complete-linkage',
-                        help='Spatial method for grouping projected tracklets.')
     groups.add_argument('--output', type=Path, required=True, help='New directory for the group review.')
     groups.set_defaults(func=group_tracklets_command)
 
@@ -258,12 +253,6 @@ def parser():
     media.add_argument('--ffmpeg', default='ffmpeg')
     media.add_argument('--threads', type=int, default=4)
     media.set_defaults(func=group_media_command)
-
-    appearance = commands.add_parser('group-appearance', help='Verify farther tracklet pairs with SIFT before merging groups.')
-    appearance.add_argument('--run', type=Path, required=True, help='Indexed video run for the group review.')
-    appearance.add_argument('--groups', type=Path, required=True, help='Spatial group review with group-media evidence.')
-    appearance.add_argument('--output', type=Path, required=True, help='New directory for the appearance review.')
-    appearance.set_defaults(func=group_appearance_command)
 
     dbscan = commands.add_parser('group-dbscan', help='Regroup projected tracklets by their median map locations.')
     dbscan.add_argument('--run', type=Path, required=True, help='Indexed video run for the group review.')

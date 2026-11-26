@@ -50,13 +50,3 @@ def require_memory(minimum):
     available = available_memory_gib()
     if available < minimum:
         raise RuntimeError(f'Memory safety gate: {available:.1f} GiB available; {minimum:.1f} GiB required. No other jobs will be stopped.')
-
-
-def load_config(path):
-    c = read_json(path)
-    if any('ground_truth' in k or k.startswith('gt_') for k in c):
-        raise ValueError('Ground truth belongs in evaluation, not extraction configuration')
-    if not 0 < c['overlap_seconds'] < c['minimum_chunk_seconds'] <= c['chunk_seconds']:
-        raise ValueError('Require 0 < overlap < minimum chunk <= chunk duration')
-    if c['crop_sampling_hz'] <= 0: raise ValueError('Crop rate must be positive')
-    return c

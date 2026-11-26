@@ -5,7 +5,7 @@ import numpy as np
 def encode(mask):
     a=np.asarray(mask,dtype=bool)
     if a.ndim != 2: raise ValueError('Mask must be HxW')
-    flat=a.ravel(order='F'); counts=[]; previous=False; length=0
+    flat=a.ravel(order='F'); counts=[]
     changes=np.flatnonzero(flat[1:] != flat[:-1])+1
     runs=np.diff(np.r_[0,changes,len(flat)]).tolist()
     if len(flat) and flat[0]: counts.append(0)
@@ -26,10 +26,3 @@ def bbox(mask):
     y,x=np.nonzero(mask)
     if not len(x): return None
     return [int(x.min()),int(y.min()),int(x.max()-x.min()+1),int(y.max()-y.min()+1)]
-
-
-def iou(a,b):
-    a=decode(a); b=decode(b)
-    if a.shape!=b.shape: raise ValueError('Mask shape mismatch')
-    union=np.logical_or(a,b).sum()
-    return float(np.logical_and(a,b).sum()/union) if union else 0.0

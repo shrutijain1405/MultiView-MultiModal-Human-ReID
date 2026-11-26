@@ -1,8 +1,26 @@
 """Independent chunks with Qwen association and SAM-managed mask updates."""
-from .strict_tracklets import StrictEngine,StrictRegistry
 from .association import match_visible_tracks
+from .lifecycle import Registry
 
-class SimpleEngine(StrictEngine):
+
+class SimpleEngine:
+    def __init__(self, index, cfg, cache, backend, image_loader):
+        self.index = index
+        self.cfg = cfg
+        self.cache = cache
+        self.backend = backend
+        self.image_loader = image_loader
+
+    def close(self, registry, session, obs, tid, reason, frame, events):
+        track = registry.tracks[tid]
+        if track['lifecycle'] != 'active':
+            return
+        session.retire(tid)
+        obs.pop(tid, None)
+        track.update(lifecycle='closed', visibility='lost', last_mask=None, history={},
+                     closed_frame=frame, close_reason=reason)
+        events.append(dict(action='closed', trajectory_id=tid, reason=reason))
+
     def process_query(self,registry,session,frame,query,obs,events):
         result=self.cache.require_query(query,self.cfg.get('invalid_qwen_policy','error'))
         if result['status']=='invalid':
@@ -51,8 +69,8 @@ class SimpleEngine(StrictEngine):
         registry.skip_query(query)
         return dict(query_id=query['query_id'],visible=visible)
 
-    def execute_chunk(self,chunk,next_start,state,previous,queries):
-        registry=StrictRegistry(self.index,self.cfg,state)
+    def execute_chunk(self,chunk,state,queries):
+        registry=Registry(self.index,state)
         if registry.active():raise ValueError('Independent chunk must not inherit active IDs')
         if chunk['start']!=chunk['owned_start']:raise ValueError('Independent chunks cannot overlap')
         images=self.image_loader(self.index,chunk['start']+1,chunk['stop']+1)
@@ -73,6 +91,5 @@ class SimpleEngine(StrictEngine):
                     events.append(dict(event,source_video_frame=frame,source_video_pts_seconds=self.index['pts'][i],
                         event_id=f'f{frame:09d}-e{len(events):06d}',query_id=queries[i]['query_id'] if i in queries else None))
             return dict(chunk=chunk,status='complete',rows=rows,events=events,associations=associations,
-                processed_frames=list(range(chunk['start']+1,chunk['stop']+1)),registry=registry.state,
-                handoff=None,next_snapshot=None,replay_records={},overlap_rows=[])
+                processed_frames=list(range(chunk['start']+1,chunk['stop']+1)),registry=registry.state)
         finally:session.close()

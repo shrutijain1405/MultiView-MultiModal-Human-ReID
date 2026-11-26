@@ -158,7 +158,7 @@ def run_tracking(args):
         'preprocessing_review':selected['review'], 'preprocessing_variant':selected['variant']}
     state['latest_tracking_review'] = args.name
     state['package_version'] = __version__
-    state['later_stages'] = 'Global alignment, revisit verification, every-frame map registration, and mosaic rendering require the next approved stage.'
+    state['later_stages'] = 'The approved keyframes are the inputs to COLMAP reconstruction.'
     write_json(run/'workflow.json', state)
     write_json(out/'config.json', config)
     write_json(out/'sample_plan.json', {'interval_seconds':args.interval, 'samples':planned,

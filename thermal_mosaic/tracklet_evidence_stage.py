@@ -27,8 +27,7 @@ def _require_digest(path, digest):
 
 
 def _copy_evidence_media(source, stage, tracks):
-    copied = {}
-    crops = {}
+    copied = set()
     for track_id, media in tracks.items():
         samples = media['samples']
         if not samples:
@@ -43,9 +42,7 @@ def _copy_evidence_media(source, stage, tracks):
             destination = stage / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             copyfile(original, destination)
-            copied[name] = destination
-        crops[track_id] = [copied[sample['crop']] for sample in samples]
-    return crops
+            copied.add(name)
 
 
 def _load_groups(group_run):

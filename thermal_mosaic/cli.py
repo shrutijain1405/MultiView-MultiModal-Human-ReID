@@ -34,8 +34,7 @@ def index_command(args):
     source = identity(args.video)
     run.mkdir(parents=True, exist_ok=True)
     state = {'schema_version': 1, 'package_version': __version__, 'source': source,
-             'created_at': now(), 'index': {'status': 'running'}, 'reviews': {},
-             'later_stages': 'Not implemented; tracking/mapping require a subsequent approved stage.'}
+             'created_at': now(), 'index': {'status': 'running'}, 'reviews': {}}
     write_json(run/'workflow.json', state)
     try:
         print('Indexing actual decoded frame timestamps...', flush=True)
@@ -98,20 +97,6 @@ def approve_command(args):
             'artifact_sha256':{filename:sha256(run/record['directory']/filename) for filename in
                 ('summary.json','keyframes.json','keyframe_edges.json','keyframe_events.json','samples.json')},
             'approval_note':args.note, 'scope':'Temporal motion and verified consecutive keyframes only; no global map.'})
-        record.update(status='approved', approved_at=now(), approval_note=args.note)
-    elif args.stage == 'alignment':
-        name = args.review or state.get('latest_alignment_review')
-        record = state.get('alignment_reviews', {}).get(name)
-        if not record or record['status'] not in ('awaiting_approval', 'approved'):
-            raise ValueError('Specified alignment review is not ready for approval.')
-        summary = json.loads((run/record['directory']/'summary.json').read_text())
-        for path, digest in summary['config']['approved_inputs_sha256'].items():
-            if sha256(run/path) != digest:
-                raise ValueError('Approved inputs changed after alignment; create a new review.')
-        write_json(run/'selected_alignment.json', {'review':name,'directory':record['directory'],
-            'counts':summary['counts'],'approved_at':now(),'approval_note':args.note,
-            'solution_sha256':sha256(run/record['directory']/'solution.json'),
-            'scope':'Keyframe-only relative alignment; no every-frame registration or final tile export.'})
         record.update(status='approved', approved_at=now(), approval_note=args.note)
     write_json(run/'workflow.json',state)
     print(f'Recorded {args.stage} approval. No later stage was started.')
@@ -289,36 +274,6 @@ def tracking_command(args):
     run_tracking(args)
 
 
-def alignment_command(args):
-    from .alignment import run_alignment
-    return run_alignment(args)
-
-
-def alignment_diagnostics_command(args):
-    from .diagnose_alignment import run_alignment_diagnostics
-    return run_alignment_diagnostics(args)
-
-
-def alignment_refinement_command(args):
-    from .refine_alignment import run_alignment_refinement
-    return run_alignment_refinement(args)
-
-
-def similarity_checkpoint_command(args):
-    from .similarity_checkpoint import run_similarity_checkpoint
-    return run_similarity_checkpoint(args)
-
-
-def loop_audit_checkpoint_command(args):
-    from .loop_audit_checkpoint import run_loop_audit_checkpoint
-    return run_loop_audit_checkpoint(args)
-
-
-def sfm_baseline_command(args):
-    from .sfm_baseline import run_sfm_baseline
-    return run_sfm_baseline(args)
-
-
 def parser():
     root=argparse.ArgumentParser(description=__doc__)
     commands=root.add_subparsers(dest='command',required=True)
@@ -330,7 +285,7 @@ def parser():
     index.set_defaults(func=index_command)
     approve=commands.add_parser('approve',help='Record an operator approval; never starts a later stage.')
     approve.add_argument('--run',type=Path,required=True)
-    approve.add_argument('--stage',choices=['index','preprocessing','tracking','alignment'],required=True)
+    approve.add_argument('--stage',choices=['index','preprocessing','tracking'],required=True)
     approve.add_argument('--review')
     approve.add_argument('--variant',choices=['auto','raw','clahe','gaussian_clahe'],default='auto',
         help='Preprocessing: auto applies the fixed numerical rule; named variants are recorded as operator overrides.')
@@ -377,51 +332,6 @@ def parser():
     track.add_argument('--failure-previews',type=int,default=12)
     track.add_argument('--ffmpeg',default='ffmpeg')
     track.set_defaults(func=tracking_command)
-    align=commands.add_parser('align',help='Verify revisits and align approved keyframes; pause with a provisional map review.')
-    align.add_argument('--run',type=Path,required=True)
-    align.add_argument('--name',default='alignment')
-    align.add_argument('--seed',type=int,default=0)
-    align.add_argument('--threads',type=int,default=2)
-    align.add_argument('--max-candidates',type=int,default=1500)
-    align.add_argument('--max-pair-checks',type=int,default=4500,help='Unique direct SIFT checks, including corroboration; temporal revalidation is separate.')
-    align.add_argument('--retrieval-top-k',type=int,default=3)
-    align.add_argument('--min-revisit-seconds',type=float,default=10.)
-    align.add_argument('--max-nfev',type=int,default=100)
-    align.add_argument('--optimization-ftol',type=float,default=1e-6,help='Relative objective-change tolerance; numerical convergence does not establish map accuracy.')
-    align.add_argument('--lsmr-maxiter',type=int,default=200)
-    align.add_argument('--lsmr-atol',type=float,default=1e-4)
-    align.add_argument('--lsmr-btol',type=float,default=1e-4)
-    align.add_argument('--max-points-per-edge',type=int,default=64)
-    align.add_argument('--preview-count',type=int,default=12,help='Maximum accepted and rejected pair previews each.')
-    align.add_argument('--ffmpeg',default='ffmpeg')
-    align.add_argument('--prepare-only',action='store_true',help='Create a verified native keyframe cache, then stop within this stage.')
-    align.add_argument('--match-only',action='store_true',help='Stop after measured temporal/revisit edges; no optimization or approval.')
-    align.add_argument('--resume',action='store_true',help='Resume a prepared checkpoint with identical settings and approved inputs.')
-    align.add_argument('--reuse-preparation',metavar='REVIEW',help='Copy verified images, features and pair checks from an earlier review into a fresh review with unchanged matching inputs.')
-    align.set_defaults(func=alignment_command)
-    diagnose=commands.add_parser('diagnose-alignment',help='Read saved alignment evidence and produce a separate diagnostic review without changing geometry or approval.')
-    diagnose.add_argument('--alignment',type=Path,required=True,help='Directory containing a completed alignment review and measured observations.')
-    diagnose.add_argument('--output',type=Path,required=True,help='New output directory outside the alignment input tree.')
-    diagnose.set_defaults(func=alignment_diagnostics_command)
-    refine=commands.add_parser('refine-alignment',help='Re-solve saved measured evidence using analytic derivatives and unchanged numeric solver settings, then stop for review.')
-    refine.add_argument('--alignment',type=Path,required=True,help='Existing alignment evidence directory with baseline solution and recorded solver settings.')
-    refine.add_argument('--output',type=Path,required=True,help='New review directory outside the alignment input tree.')
-    refine.set_defaults(func=alignment_refinement_command)
-    similarity=commands.add_parser('refine-similarity',help='Jointly optimize global similarities from a frozen training split and show withheld-match and unblended overlap diagnostics.')
-    similarity.add_argument('--alignment',type=Path,required=True,help='Saved measured alignment evidence with recorded baseline settings.')
-    similarity.add_argument('--output',type=Path,required=True,help='New separate review directory; never overwrites approvals or earlier geometry.')
-    similarity.set_defaults(func=similarity_checkpoint_command)
-    loop_audit=commands.add_parser('audit-loops',help='Compare temporal-only, full, and loop-family-withheld graphs under identical similarity settings, then stop for review.')
-    loop_audit.add_argument('--alignment',type=Path,required=True)
-    loop_audit.add_argument('--output',type=Path,required=True)
-    loop_audit.set_defaults(func=loop_audit_checkpoint_command)
-    sfm=commands.add_parser('sfm-baseline',help='Run an independent native-resolution COLMAP baseline with the existing approved masks and stop for review.')
-    sfm.add_argument('--run',type=Path,required=True)
-    sfm.add_argument('--native-cache',type=Path,required=True)
-    sfm.add_argument('--output',type=Path,required=True)
-    sfm.add_argument('--vocab-tree',type=Path,required=True)
-    sfm.add_argument('--threads',type=int,default=2)
-    sfm.set_defaults(func=sfm_baseline_command)
     return root
 
 

@@ -49,7 +49,11 @@ def run_tracklet_dbscan_stage(args):
         raise ValueError('DBSCAN must account for the same projected and unprojected tracklets.')
     grouping['discarded_tracklet_ids'] = sorted(discarded | set(baseline.get('discarded_tracklet_ids', ())))
     projected = [track for track in projected if track['tracklet_id'] not in discarded]
-    counts = {**summary['counts'], **_group_membership_counts(grouping)}
+    counts = {name: summary['counts'][name] for name in (
+        'total_tracklets', 'mapped_tracklets', 'unmapped_tracklets', 'total_observations',
+        'localized_observations', 'projected_observations',
+    )}
+    counts.update(_group_membership_counts(grouping))
     print(json.dumps({'stage': 'group_dbscan', 'threshold_px': grouping['threshold_px'],
                       'min_samples': policy['min_samples'], **counts}), flush=True)
     output.parent.mkdir(parents=True, exist_ok=True)

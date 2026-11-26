@@ -9,7 +9,6 @@ from urllib.parse import quote
 
 from .io import sha256, verify_identity, write_json
 from .tracklet_dbscan import group_tracklets_dbscan
-from .tracklet_grouping import group_tracklets
 from .tracklet_projection import project_tracklets
 
 
@@ -24,17 +23,11 @@ def _video_src(index, output):
 
 def _group_membership_counts(grouping):
     groups = grouping['groups']
-    multi = sum(len(group['tracklet_ids']) > 1 for group in groups)
-    counts = {
+    return {
         'group_count': len(groups),
-        'multi_track_groups': multi,
-        'singleton_groups': len(groups) - multi,
-        'tracklets_in_multi_track_groups': sum(len(group['tracklet_ids']) for group in groups if len(group['tracklet_ids']) > 1),
+        'retained_mapped_tracklets': len(grouping['membership']),
+        'discarded_singletons': len(grouping['discarded_tracklet_ids']),
     }
-    if 'discarded_tracklet_ids' in grouping:
-        counts.update(retained_mapped_tracklets=len(grouping['membership']),
-                      discarded_singletons=len(grouping['discarded_tracklet_ids']))
-    return counts
 
 
 def _write_projected_tracklets(path, tracks):
@@ -69,10 +62,9 @@ def run_tracklet_group_stage(args):
 
     projection = project_tracklets(run, localization, plane)
     print(json.dumps({'stage': 'projection', **projection['counts']}), flush=True)
-    cluster = group_tracklets_dbscan if getattr(args, 'method', 'complete-linkage') == 'dbscan' else group_tracklets
-    grouping = cluster(projection['tracks'])
+    grouping = group_tracklets_dbscan(projection['tracks'])
     counts = _group_counts(projection, grouping)
-    discarded = set(grouping.get('discarded_tracklet_ids', ()))
+    discarded = set(grouping['discarded_tracklet_ids'])
     if (len(grouping['membership']) + len(discarded) != counts['mapped_tracklets'] or
             len(grouping['unmapped_tracklet_ids']) != counts['unmapped_tracklets']):
         raise ValueError('Grouping must account for every original tracklet exactly once.')
@@ -88,8 +80,6 @@ def run_tracklet_group_stage(args):
         **grouping,
         'tracks': projected,
         'canvas': projection['canvas'],
-        'model_id': projection['model_id'],
-        'summary': summary,
         'video_src': _video_src(projection['index'], output),
     }
 
