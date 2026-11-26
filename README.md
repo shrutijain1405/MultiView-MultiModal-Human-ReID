@@ -2,6 +2,10 @@
 
 Generate person tracklets with Qwen3-VL and SAM3, reconstruct a COLMAP mosaic, localize the video frames, and group tracklets by their positions on the mosaic with DBSCAN. When ground truth is available, use Hungarian matching to evaluate each group's assigned casualty, missed casualties, and splits.
 
+## Datasets
+
+The drone thermal clip and ground-robot near-IR video each come with annotations in the shared evaluator format. See [Dataset setup](datasets/README.md) to fetch the Git LFS objects and assemble the drone clip, and the [project handoff](docs/handoff.md) for the drone results and artifact locations.
+
 ## Setup
 
 Use Python 3.10 or later and FFmpeg with `-fps_mode` support. Install the COLMAP and tracking dependencies for a fresh run. Use `.[sfm]` when importing saved hybrid tracklets.
@@ -86,4 +90,4 @@ Hungarian matching assigns predicted groups to ground-truth casualties one-to-on
 
 ## Development
 
-Run the checks with `python -m unittest discover -s tests`. Keep video, model weights, vocabulary, ground truth, and generated runs outside tracked files.
+Run the checks with `python -m unittest discover -s tests`. Keep model weights, the vocabulary tree, generated runs, and other input data outside tracked files.

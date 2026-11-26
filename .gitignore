@@ -15,6 +15,7 @@ checkpoints/
 .env
 .env.*
 *.mp4
+!/datasets/ground-robot-near-ir-v1/source_video.mp4
 *.mkv
 *.mov
 *.avi

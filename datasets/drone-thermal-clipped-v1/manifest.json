@@ -1,0 +1,48 @@
+{
+  "dataset": "drone-thermal-clipped-v1",
+  "modality": "downward-looking UAV thermal",
+  "video": {
+    "file": "source_video.mp4",
+    "bytes": 2454822866,
+    "sha256": "12fb4614615808f33b7efbc390a967091da4ae4eaca3aa6ba658ff2bdf8094f2",
+    "storage": "Concatenate the Git LFS objects in parts order without re-encoding.",
+    "parts": [
+      {
+        "file": "source_video.mp4.part01",
+        "bytes": 1250000000,
+        "sha256": "c64116aaef3d5a64ee58cf7d4351aabb2b9b63876d5774da4981a8c0d8d0c910"
+      },
+      {
+        "file": "source_video.mp4.part02",
+        "bytes": 1204822866,
+        "sha256": "2d49a88e4ab775c062c0329a43f02754602d38e012654af48cc855e5706ebc4c"
+      }
+    ],
+    "width": 640,
+    "height": 512,
+    "frame_count": 30874,
+    "nominal_frame_rate": "25/1",
+    "duration_seconds": 1235.0
+  },
+  "annotations": {
+    "file": "ground_truth.json",
+    "bytes": 44137315,
+    "sha256": "74e25ef937acf529f75aca2a7bf78096f19a394cbd607739a10e67c335194086",
+    "status": "user_accepted_ground_truth",
+    "identity_count": 22,
+    "rows": 72724,
+    "enabled_rows": 72410,
+    "first_annotated_frame": 207,
+    "last_annotated_frame": 30727,
+    "frame_index_base": 1
+  },
+  "provenance": {
+    "accepted_annotation_source_video_sha256": "3d29704da498a7c06d1cb9269e655fd50873fb1f59c59cd8a06ad6bffb7d9829",
+    "accepted_annotation_source_video_frame_count": 33133,
+    "working_clip_end_seconds_exclusive": 1235,
+    "working_clip_start_seconds_inclusive": 0,
+    "annotation_time_offset_seconds": 0,
+    "annotation_frame_offset": 0,
+    "verification": "The stream-copy clip preserves the original decoded prefix pixels and presentation timestamps. Every annotation row matches a frame, presentation timestamp, and image size in the working clip. The accepted annotation JSON is byte-identical to its release."
+  }
+}
