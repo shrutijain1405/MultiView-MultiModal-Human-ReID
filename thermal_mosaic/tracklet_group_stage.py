@@ -21,10 +21,19 @@ def _video_src(index, output):
     return quote(Path(os.path.relpath(record['path'], output)).as_posix(), safe='/')
 
 
-def _group_counts(projection, grouping):
-    counts = projection['counts']
+def _group_membership_counts(grouping):
     groups = grouping['groups']
     multi = sum(len(group['tracklet_ids']) > 1 for group in groups)
+    return {
+        'group_count': len(groups),
+        'multi_track_groups': multi,
+        'singleton_groups': len(groups) - multi,
+        'tracklets_in_multi_track_groups': sum(len(group['tracklet_ids']) for group in groups if len(group['tracklet_ids']) > 1),
+    }
+
+
+def _group_counts(projection, grouping):
+    counts = projection['counts']
     return {
         'total_tracklets': counts['source_tracklets'],
         'mapped_tracklets': counts['projected_tracklets'],
@@ -32,10 +41,7 @@ def _group_counts(projection, grouping):
         'total_observations': counts['source_observations'],
         'localized_observations': counts['localized_observations'],
         'projected_observations': counts['projected_observations'],
-        'group_count': len(groups),
-        'multi_track_groups': multi,
-        'singleton_groups': len(groups) - multi,
-        'tracklets_in_multi_track_groups': sum(len(group['tracklet_ids']) for group in groups if len(group['tracklet_ids']) > 1),
+        **_group_membership_counts(grouping),
     }
 
 

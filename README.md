@@ -92,7 +92,7 @@ The localization review and pose file distinguish fixed keyframes, newly accepte
 
 ## Review spatial tracklet groups
 
-Use the same saved plane that was supplied during localization. The grouping stage projects each visible box center onto the map, then compares the projected paths. It uses a fixed prototype cutoff of **30 pixels on the saved mosaic raster** and complete linkage, so every pair of tracklets in a group meets the cutoff.
+Use the same saved plane that was supplied during localization. The grouping stage projects each visible box center onto the map, then indexes sampled path points in a spatial grid. It measures path distance for nearby candidates and runs complete linkage separately in each connected neighborhood. Every pair of tracklets in a spatial group meets the **30-pixel mosaic cutoff**.
 
 ```bash
 video-panorama group-tracklets --run "$RUN" --localization "$RUN/localization" \
@@ -109,3 +109,14 @@ video-panorama group-media --run "$RUN" --groups "$RUN/tracklet-groups" \
 ```
 
 Select a group and open **View group evidence**. The member picker shows each tracklet’s 12 fps preview clip and up to three native bounding-box crops sampled across its source interval. The group gallery shows wider source images with the boxes marked. Samples retain the source frame IDs and verified timestamps. The new review reuses the original map, paths, and group assignments.
+
+## Verify spatial group merges with SIFT
+
+```bash
+video-panorama group-appearance --run "$RUN" --groups "$RUN/tracklet-groups-with-media" \
+  --output "$RUN/tracklet-groups-with-appearance"
+```
+
+This stage considers two groups when at least one cross-group tracklet pair is within 30 mosaic pixels. It checks every farther cross-group pair against the saved casualty crops. A pair passes when at least one crop pair has reciprocal SIFT descriptor matches that agree on a geometric transform. All farther pairs must pass for the merge to proceed. Crops with too few consistent features leave the merge unverified.
+
+The appearance review includes the original member clips and crops. Open **Pairwise distances** to see which pairs were verified using SIFT. `sift_audit.json` records the crop comparisons, the merge decisions, and the settings.

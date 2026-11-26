@@ -156,7 +156,7 @@ APP = '''
 
   data.groups.forEach((group, i) => {
     group.color = colors[i % colors.length];
-    group.search = `${group.id} ${group.members.join(" ")}`.toLowerCase();
+    group.search = `${group.id} ${group.baseline.join(" ")} ${group.members.join(" ")}`.toLowerCase();
     group.solo = group.members.length === 1;
     group.members.forEach(id => membership.set(id, group));
   });
@@ -180,7 +180,8 @@ APP = '''
   const grouped = data.groups.filter(group => !group.solo).length;
   const projected = data.tracks.reduce((sum, track) => sum + track.points.length, 0);
   const mapped = data.tracks.filter(track => track.points.length > 0).length;
-  el("summary").textContent = `${count(grouped)} multi-track groups · ${count(data.groups.length - grouped)} singletons · ${count(mapped)} of ${count(data.tracks.length)} tracklets projected · ${data.threshold} px cutoff`;
+  const rule = data.appearance ? `${data.threshold} px spatial cutoff · SIFT checks farther pairs` : `${data.threshold} px cutoff`;
+  el("summary").textContent = `${count(grouped)} multi-track groups · ${count(data.groups.length - grouped)} singletons · ${count(mapped)} of ${count(data.tracks.length)} tracklets projected · ${rule}`;
   el("map-message").textContent = `${count(projected)} projected detections`;
 
   function enabled(track) {
@@ -470,6 +471,9 @@ APP = '''
     ["detail-head", "group-stats", "member-field", "member-stats", "source-controls", "frame-info"].forEach(id => { el(id).hidden = false; });
     el("group-title").textContent = group.id;
     el("group-stats").textContent = group.solo ? "1 tracklet" : `${group.members.length} tracklets · widest pair ${group.diameter.toFixed(1)} map px`;
+    if (group.baseline.length > 1) {
+      el("group-stats").textContent += ` · merged ${group.baseline.join(", ")}`;
+    }
     renderEvidenceBrief(group);
     const options = group.members.map(id => new Option(id, id));
     member.replaceChildren(...options);
@@ -477,9 +481,10 @@ APP = '''
     el("pairs").hidden = !group.pairs.length;
     const pairs = group.pairs.slice().sort((first, second) => second[2] - first[2]).slice(0, 100);
     el("pair-heading").textContent = group.pairs.length > pairs.length ? `Widest ${pairs.length} of ${count(group.pairs.length)} pairs` : "Pairwise distances";
-    el("pair-list").replaceChildren(...pairs.map(([first, second, distance]) => {
+    el("pair-list").replaceChildren(...pairs.map(([first, second, distance, verification]) => {
       const item = document.createElement("li");
-      item.textContent = `${first} ↔ ${second} · ${distance.toFixed(1)} px`;
+      const evidence = verification === "sift" ? " · SIFT verified" : "";
+      item.textContent = `${first} ↔ ${second} · ${distance.toFixed(1)} px${evidence}`;
       return item;
     }));
     renderFrame();
@@ -704,11 +709,13 @@ def write_tracklet_group_ui(output: Path, data: dict) -> Path:
         'canvas': {key: data['canvas'][key] for key in ('width', 'height')},
         'threshold': data['threshold_px'],
         'video': video,
+        'appearance': bool(data.get('appearance')),
         'evidence': _evidence_payload(data['evidence']) if data.get('evidence') is not None else None,
         'groups': [
             {'id': str(group['group_id']), 'members': [str(value) for value in group['tracklet_ids']],
              'diameter': group['diameter_px'],
-             'pairs': [[str(pair['tracklet_ids'][0]), str(pair['tracklet_ids'][1]), pair['distance_px']]
+             'baseline': group.get('baseline_group_ids', []),
+             'pairs': [[str(pair['tracklet_ids'][0]), str(pair['tracklet_ids'][1]), pair['distance_px'], pair.get('verification')]
                        for pair in group.get('pair_distances', ())]}
             for group in data['groups']
         ],

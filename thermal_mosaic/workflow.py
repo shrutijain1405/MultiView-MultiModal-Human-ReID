@@ -175,6 +175,12 @@ def group_media_command(args):
     return run_tracklet_evidence_stage(args)
 
 
+def group_appearance_command(args):
+    from .tracklet_appearance_stage import run_tracklet_appearance_stage
+
+    return run_tracklet_appearance_stage(args)
+
+
 def parser():
     root = argparse.ArgumentParser(prog='video-panorama', description='Person tracklets and a COLMAP mosaic from a video.')
     commands = root.add_subparsers(dest='command', required=True)
@@ -238,6 +244,12 @@ def parser():
     media.add_argument('--ffmpeg', default='ffmpeg')
     media.add_argument('--threads', type=int, default=4)
     media.set_defaults(func=group_media_command)
+
+    appearance = commands.add_parser('group-appearance', help='Verify farther tracklet pairs with SIFT before merging groups.')
+    appearance.add_argument('--run', type=Path, required=True, help='Indexed video run for the group review.')
+    appearance.add_argument('--groups', type=Path, required=True, help='Spatial group review with group-media evidence.')
+    appearance.add_argument('--output', type=Path, required=True, help='New directory for the appearance review.')
+    appearance.set_defaults(func=group_appearance_command)
     return root
 
 
