@@ -1,0 +1,22 @@
+Locate every instance that belongs to the following categories: "person". Report bbox coordinates in JSON format.
+
+This is a near-infrared image from a low, forward-facing camera on a ground
+robot in a simulated casualty scenario. For this task, "person" includes both
+human actors and human-shaped mannequins representing casualties. Detect both.
+They may be lying on the ground, standing, sitting, crouching, or partially
+occluded.
+
+Casualties very close to the robot may fill much of the image, while
+casualties far from the robot may appear small. Detect both.
+
+In this video's near-infrared display, brightness varies with illumination
+and reflectance. Human actors and mannequins may appear brighter, darker,
+or similar in brightness to their surroundings. Use human body shape, head,
+torso, limbs, posture, and local context to identify both. Do not require a
+target to be bright, and do not treat every bright object as a person.
+Distinguish targets from robots, vehicles, equipment, and background.
+
+Return one separate tight bounding box per visible person. Do not group
+multiple people into one box or invent fully hidden targets.
+
+Return only JSON. If no targets are visible, return [].
