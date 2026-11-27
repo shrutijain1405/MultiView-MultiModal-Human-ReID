@@ -17,6 +17,14 @@ Supply local Hugging Face snapshot directories containing config, processor file
 
 The tracker loads the supplied snapshots in offline mode. The default prompt asks for visible people and normalized XYXY boxes from 0 to 1000. Pass a prompt file when a project has a specific labeling definition, such as treating human-shaped mannequins as people. Use one consistent prompt across videos you want to compare.
 
+From the repository root, pass the approved [ground-robot near-IR prompt](prompts/ground-robot-near-ir.txt) as an input file.
+
+```bash
+video-panorama prepare --video "$VIDEO" --qwen-model "$QWEN_SNAPSHOT" \
+  --sam-model "$SAM_SNAPSHOT" --prompt-file docs/prompts/ground-robot-near-ir.txt \
+  --output "$RUN"
+```
+
 ## Run outputs
 
 `tracklets/hybrid/qwen_cache/` stores detector responses. `tracklets/hybrid/sam/` stores the archived tracklet IDs, predictions, masks, chunk records, and processed frames. The intake adapter verifies native-raster decoding against the video index and passes normalized boxes to COLMAP using `tracklets/observations.jsonl`. The manifest records the source and current implementation fingerprints, device, model paths, and result hashes.
