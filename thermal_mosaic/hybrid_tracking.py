@@ -58,7 +58,12 @@ def _check_runtime(config):
     return versions
 
 
-def configure(video, qwen_model, sam_model, *, device, dtype, prompt_file):
+def configure(video, qwen_model, sam_model, *, device, dtype, prompt_file, min_model_load_memory_gib=None):
+    if min_model_load_memory_gib is None:
+        min_model_load_memory_gib = DEFAULTS['minimum_available_memory_gib']
+    runtime_floor = DEFAULTS['runtime_memory_floor_gib']
+    if not math.isfinite(min_model_load_memory_gib) or min_model_load_memory_gib < runtime_floor:
+        raise ValueError(f'The model-loading memory floor must be finite and at least {runtime_floor:g} GiB.')
     qwen = _local_snapshot(qwen_model, 'Qwen3-VL')
     sam = _local_snapshot(sam_model, 'SAM3')
     device = device or 'cuda:0'
@@ -69,6 +74,7 @@ def configure(video, qwen_model, sam_model, *, device, dtype, prompt_file):
         raise ValueError('The frame grounding prompt must be nonempty.')
     config = {
         **DEFAULTS,
+        'minimum_available_memory_gib': min_model_load_memory_gib,
         'source_video': str(video),
         'qwen_model': str(qwen),
         'qwen_revision': QWEN_REVISION,

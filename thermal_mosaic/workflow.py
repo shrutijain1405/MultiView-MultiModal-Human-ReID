@@ -51,7 +51,8 @@ def prepare(args):
     if supplied is not None:
         if not supplied.is_file():
             raise ValueError('--tracklets must point to a JSONL file.')
-        if any(value is not None for value in (args.sam_model, args.device, args.dtype, args.prompt_file)):
+        if any(value is not None for value in (args.sam_model, args.device, args.dtype, args.prompt_file,
+                                               args.min_model_load_memory_gib)):
             raise ValueError('Qwen + SAM3 inference options apply only to --qwen-model.')
     else:
         from .hybrid_tracking import configure
@@ -61,7 +62,8 @@ def prepare(args):
         if args.allow_trailing_tracklets or args.tracklet_format != 'canonical':
             raise ValueError('Tracklet import options apply only to --tracklets.')
         hybrid = configure(video, args.qwen_model, args.sam_model, device=args.device,
-                           dtype=args.dtype, prompt_file=args.prompt_file)
+                           dtype=args.dtype, prompt_file=args.prompt_file,
+                           min_model_load_memory_gib=args.min_model_load_memory_gib)
 
     run = args.output.expanduser().resolve()
     run.mkdir(parents=True, exist_ok=False)
@@ -210,6 +212,8 @@ def parser():
     intake.add_argument('--dtype', choices=['float32', 'float16', 'bfloat16'],
                         help='Tracking precision. Default: bfloat16 on CUDA, float32 on CPU.')
     intake.add_argument('--prompt-file', type=Path, help='Optional grounding prompt with normalized-1000 XYXY JSON output.')
+    intake.add_argument('--min-model-load-memory-gib', type=float,
+                        help='Required available host RAM before model loading (default 32 GiB).')
     intake.add_argument('--tracklet-format', choices=TRACKLET_FIELDS, default='canonical')
     intake.add_argument('--allow-trailing-tracklets', action='store_true', help='Discard and count observations after a verified prefix clip.')
     intake.add_argument('--ffprobe', default='ffprobe')

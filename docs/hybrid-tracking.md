@@ -6,7 +6,7 @@ The source modules under `reid_pipeline/` preserve the archived Qwen grounding p
 
 ## Runtime and input
 
-The original run used Linux, Python 3.12, PyTorch 2.11.0 with CUDA 13, torchvision 0.26.0, Transformers 5.6.2, and Accelerate 1.13.0. Select the PyTorch build for your hardware. Shared SAM3 checks the installed `modeling_sam3_tracker_video.py` hash because the archived object-retirement code depends on its session layout. The original memory gates require 32 GiB of available host memory before model loading and 8 GiB during inference.
+The original run used Linux, Python 3.12, PyTorch 2.11.0 with CUDA 13, torchvision 0.26.0, Transformers 5.6.2, and Accelerate 1.13.0. Select the PyTorch build for your hardware. Shared SAM3 checks the installed `modeling_sam3_tracker_video.py` hash because the archived object-retirement code depends on its session layout. The original memory gates require 32 GiB of available host memory before model loading and 8 GiB during inference. A measured pilot can set a different startup threshold with `--min-model-load-memory-gib`. The 8 GiB inference floor still applies.
 
 Supply local Hugging Face snapshot directories containing config, processor files, and weights. The archived model revisions are:
 
