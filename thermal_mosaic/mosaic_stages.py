@@ -51,6 +51,8 @@ def run_mosaic_stage(
     stage: str,
     *,
     vocabulary_tree: Path | None = None,
+    camera_calibration: Path | None = None,
+    static_exclusions=(),
     ffmpeg: str = 'ffmpeg',
     threads: int = 2,
     allow_display_conversion: bool = False,
@@ -58,6 +60,10 @@ def run_mosaic_stage(
 ) -> Path:
     if stage not in ('preprocessing', 'keyframes', 'colmap', 'plane'):
         raise ValueError(f'Unknown mosaic stage: {stage}.')
+    if camera_calibration is not None and stage != 'colmap':
+        raise ValueError('--camera-calibration applies to the colmap stage.')
+    if static_exclusions and stage != 'preprocessing':
+        raise ValueError('--exclude-static-box applies to the preprocessing stage.')
     if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
         raise ValueError('Threads must be a positive integer.')
     run = Path(run).expanduser().resolve()
@@ -66,6 +72,8 @@ def run_mosaic_stage(
 
     if stage == 'preprocessing':
         command = ['review', *video_options, '--predictions', str(observations)]
+        for box in static_exclusions:
+            command.extend(['--exclude-static-box', *map(str, box)])
         if allow_display_conversion:
             command.append('--allow-display-conversion')
         _run_command(command)
@@ -94,7 +102,7 @@ def run_mosaic_stage(
         if not (native / 'prepared.json').is_file():
             prepare_native_keyframes(run, native, ffmpeg=ffmpeg, threads=threads)
         run_sfm_baseline(Namespace(run=run, native_cache=native, output=sfm,
-                                   vocab_tree=vocabulary_tree, threads=threads))
+                                   vocab_tree=vocabulary_tree, threads=threads, camera_calibration=camera_calibration))
         return write_sfm_review(sfm)
 
     if sfm_approved is not True:

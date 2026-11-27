@@ -164,6 +164,14 @@ def review_command(args):
     plan = sample_pairs(index, args.anchors, args.lags, args.seed, args.gap_factor, args.max_gap_pairs)
     boxes, box_audit = load_boxes(args.predictions,index,frame_base=args.prediction_frame_base,
                                   allow_outside=args.allow_outside_boxes)
+    fixed_exclusions = getattr(args, 'exclude_static_box', None) or []
+    for x, y, width, height in fixed_exclusions:
+        if (not all(math.isfinite(value) for value in (x, y, width, height))
+                or not (0 <= x < x + width <= index['width'] and 0 <= y < y + height <= index['height'])):
+            raise ValueError('Static exclusion boxes must be positive rectangles within the native raster.')
+    if fixed_exclusions:
+        boxes = {frame['frame_id']: [*boxes.get(frame['frame_id'], ()), *fixed_exclusions]
+                 for frame in index['frames']}
     config = {'anchors':args.anchors,'lags':args.lags,'seed':args.seed,'gap_factor':args.gap_factor,
               'max_gap_pairs':args.max_gap_pairs,'clip_limit':args.clip_limit,'tile_grid':args.tile_grid,
               'gaussian_sigma':args.gaussian_sigma,'border_fraction':args.border_fraction,
@@ -171,6 +179,8 @@ def review_command(args):
               'chroma_padding_fraction':args.chroma_padding_fraction,'max_features':args.max_features,
               'ransac_fraction':args.ransac_fraction,'max_median_error_fraction':args.error_fraction,
               'allow_display_conversion':args.allow_display_conversion,'threads':args.threads}
+    if fixed_exclusions:
+        config['static_exclusion_boxes_xywh'] = [list(box) for box in fixed_exclusions]
     out.mkdir(parents=True)
     state['latest_review'] = args.name
     state['reviews'][args.name] = {'status':'running','directory':str(out.relative_to(run))}
@@ -302,6 +312,8 @@ def parser():
     review.add_argument('--predictions',type=Path)
     review.add_argument('--prediction-frame-base',type=int,choices=[0,1],default=1)
     review.add_argument('--allow-outside-boxes',action='store_true')
+    review.add_argument('--exclude-static-box', action='append', nargs=4, type=float,
+                        metavar=('LEFT', 'TOP', 'WIDTH', 'HEIGHT'), help='Exclude a fixed native-raster rectangle from every frame.')
     review.add_argument('--clip-limit',type=float,default=2.)
     review.add_argument('--tile-grid',type=int,nargs=2,default=[8,8])
     review.add_argument('--gaussian-sigma',type=float,default=.6)

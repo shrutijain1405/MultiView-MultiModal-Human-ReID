@@ -1,0 +1,139 @@
+{
+  "video": "datasets/ground-robot-near-ir-v1/source_video.mp4",
+  "first_burnt_in_header_ns": 1759112283636872032,
+  "measurements": [
+    {
+      "sensor": "spot1_camera_ir",
+      "sampled_header_stamp_ns": "1759112321912121094",
+      "relative_seconds": 38.275249062,
+      "best_correlation": 0.9996748867571031,
+      "mean_absolute_diff": 1.4646878242492676,
+      "local_search_window_seconds": [
+        38.145249062,
+        38.405249062
+      ]
+    },
+    {
+      "sensor": "spot1_camera_ir",
+      "sampled_header_stamp_ns": "1759112401891136963",
+      "relative_seconds": 118.254264931,
+      "best_correlation": 0.9998143607111225,
+      "mean_absolute_diff": 1.0694228410720825,
+      "local_search_window_seconds": [
+        118.124264931,
+        118.38426493099999
+      ]
+    },
+    {
+      "sensor": "spot1_camera_ir",
+      "sampled_header_stamp_ns": "1759112471897225586",
+      "relative_seconds": 188.260353554,
+      "best_correlation": 0.9996718701192016,
+      "mean_absolute_diff": 1.402355670928955,
+      "local_search_window_seconds": [
+        188.130353554,
+        188.390353554
+      ]
+    },
+    {
+      "sensor": "spot1_camera_ir",
+      "sampled_header_stamp_ns": "1759112571888372559",
+      "relative_seconds": 288.251500527,
+      "best_correlation": 0.9997895839568586,
+      "mean_absolute_diff": 1.1348880529403687,
+      "local_search_window_seconds": [
+        288.121500527,
+        288.381500527
+      ]
+    },
+    {
+      "sensor": "spot1_camera_ir",
+      "sampled_header_stamp_ns": "1759112671911136719",
+      "relative_seconds": 388.274264687,
+      "best_correlation": 0.9995841787387407,
+      "mean_absolute_diff": 1.562072992324829,
+      "local_search_window_seconds": [
+        388.14426468700003,
+        388.404264687
+      ]
+    },
+    {
+      "sensor": "spot1_camera_ir",
+      "sampled_header_stamp_ns": "1759112771902861816",
+      "relative_seconds": 488.265989784,
+      "best_correlation": 0.9996696170240379,
+      "mean_absolute_diff": 1.2902238368988037,
+      "local_search_window_seconds": [
+        488.135989784,
+        488.395989784
+      ]
+    },
+    {
+      "sensor": "spot2_camera_ir",
+      "sampled_header_stamp_ns": "1759112326841681152",
+      "relative_seconds": 43.20480912,
+      "best_correlation": 0.6970393309692433,
+      "mean_absolute_diff": 39.69062423706055,
+      "local_search_window_seconds": [
+        43.07480912,
+        43.33480912
+      ]
+    },
+    {
+      "sensor": "spot2_camera_ir",
+      "sampled_header_stamp_ns": "1759112406822623535",
+      "relative_seconds": 123.185751503,
+      "best_correlation": 0.8731221235876486,
+      "mean_absolute_diff": 30.165559768676758,
+      "local_search_window_seconds": [
+        123.05575150300001,
+        123.315751503
+      ]
+    },
+    {
+      "sensor": "spot2_camera_ir",
+      "sampled_header_stamp_ns": "1759112476828744385",
+      "relative_seconds": 193.191872353,
+      "best_correlation": 0.7905643753056697,
+      "mean_absolute_diff": 32.37535858154297,
+      "local_search_window_seconds": [
+        193.061872353,
+        193.321872353
+      ]
+    },
+    {
+      "sensor": "spot2_camera_ir",
+      "sampled_header_stamp_ns": "1759112576820636719",
+      "relative_seconds": 293.183764687,
+      "best_correlation": 0.8067558531869721,
+      "mean_absolute_diff": 30.260211944580078,
+      "local_search_window_seconds": [
+        293.053764687,
+        293.313764687
+      ]
+    },
+    {
+      "sensor": "spot2_camera_ir",
+      "sampled_header_stamp_ns": "1759112676846960938",
+      "relative_seconds": 393.210088906,
+      "best_correlation": 0.7048905578316608,
+      "mean_absolute_diff": 44.79425048828125,
+      "local_search_window_seconds": [
+        393.080088906,
+        393.340088906
+      ]
+    },
+    {
+      "sensor": "spot2_camera_ir",
+      "sampled_header_stamp_ns": "1759112776837979004",
+      "relative_seconds": 493.201106972,
+      "best_correlation": 0.8114716508622523,
+      "mean_absolute_diff": 31.154369354248047,
+      "local_search_window_seconds": [
+        493.071106972,
+        493.331106972
+      ]
+    }
+  ],
+  "source_video_sha256": "c344c19f9fae03d155f6631cdf8161f9a4de9b2f39d9e56c41063839979c84f5"
+}

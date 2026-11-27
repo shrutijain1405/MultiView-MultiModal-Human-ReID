@@ -155,6 +155,8 @@ def mosaic(args):
 
     run = args.run.expanduser().resolve()
     return run_mosaic_stage(run, args.stage, vocabulary_tree=args.vocab_tree, ffmpeg=args.ffmpeg,
+                            camera_calibration=getattr(args, 'camera_calibration', None),
+                            static_exclusions=getattr(args, 'exclude_static_box', None) or (),
                             threads=args.threads, allow_display_conversion=args.allow_display_conversion,
                             sfm_approved=args.stage == 'plane' and colmap_approval(run))
 
@@ -231,6 +233,9 @@ def parser():
     stages.add_argument('--run', type=Path, required=True)
     stages.add_argument('--stage', choices=['preprocessing', 'keyframes', 'colmap', 'plane'], required=True)
     stages.add_argument('--vocab-tree', type=Path)
+    stages.add_argument('--camera-calibration', type=Path, help='Fixed native SIMPLE_RADIAL calibration JSON for COLMAP.')
+    stages.add_argument('--exclude-static-box', action='append', nargs=4, type=float,
+                        metavar=('LEFT', 'TOP', 'WIDTH', 'HEIGHT'), help='Exclude a fixed native-raster rectangle during preprocessing.')
     stages.add_argument('--ffmpeg', default='ffmpeg')
     stages.add_argument('--threads', type=int, default=2)
     stages.add_argument('--allow-display-conversion', action='store_true')

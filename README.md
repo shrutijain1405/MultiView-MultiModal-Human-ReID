@@ -54,6 +54,8 @@ video-panorama mosaic --run "$RUN" --stage plane
 
 The geometry stages mask predicted people, select keyframes from measured camera motion, reconstruct poses and landmarks in COLMAP, and blend the original keyframes on a fitted plane. The map uses relative coordinates and scale. See [Mosaic geometry and provenance](docs/mosaic-method.md).
 
+Use `--exclude-static-box LEFT TOP WIDTH HEIGHT` on the preprocessing stage to mask a fixed overlay in native pixels. Use `--camera-calibration PATH` on the COLMAP stage to hold known intrinsics fixed. Supply a JSON object with `model` set to `SIMPLE_RADIAL`, the native `width` and `height`, and `params` as `[f, cx, cy, k]` in COLMAP’s pixel convention, where the first pixel center is `(0.5, 0.5)`.
+
 ## 3. Localize the video frames
 
 ```bash

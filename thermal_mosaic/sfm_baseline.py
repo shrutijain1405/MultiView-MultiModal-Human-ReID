@@ -141,7 +141,24 @@ def inspect_sfm_inputs(run, native_cache):
             'lineage': lineage, 'input_sha256': hashes}
 
 
-def _options(p, nodes, output, vocab_tree, threads):
+def _camera_calibration(path, nodes):
+    path = Path(path).expanduser().resolve(strict=True)
+    digest = sha256(path)
+    record = _read_json(path)
+    if not isinstance(record, dict) or record.get('model') != 'SIMPLE_RADIAL':
+        raise ValueError('Fixed camera calibration must use the SIMPLE_RADIAL model.')
+    dimensions = (record.get('width'), record.get('height'))
+    if (any(type(value) is not int for value in dimensions)
+            or {(node['width'], node['height']) for node in nodes} != {dimensions}):
+        raise ValueError('Fixed camera calibration dimensions must match all native keyframes.')
+    params = record.get('params')
+    if (not isinstance(params, list) or len(params) != 4
+            or any(type(value) not in (float, int) or not np.isfinite(value) for value in params) or params[0] <= 0):
+        raise ValueError('Fixed camera calibration needs finite COLMAP [f, cx, cy, k] and positive focal length.')
+    return {'path': str(path), 'sha256': digest, 'camera': record}
+
+
+def _options(p, nodes, output, vocab_tree, threads, fixed_camera=None):
     if not isinstance(threads, Integral) or isinstance(threads, bool) or threads < 1:
         raise ValueError('threads must be a positive integer.')
     extraction = p.FeatureExtractionOptions()
@@ -165,10 +182,13 @@ def _options(p, nodes, output, vocab_tree, threads):
     mapping.random_seed = SFM_POLICY['seed']
     mapping.mapper.num_threads = int(threads)
     mapping.mapper.random_seed = SFM_POLICY['seed']
+    if fixed_camera is not None:
+        mapping.mapper.abs_pose_refine_focal_length = False
+        mapping.mapper.abs_pose_refine_extra_params = False
     mapping.triangulation.random_seed = SFM_POLICY['seed']
     mapping.ba_refine_principal_point = False
-    mapping.ba_refine_focal_length = True
-    mapping.ba_refine_extra_params = True
+    mapping.ba_refine_focal_length = fixed_camera is None
+    mapping.ba_refine_extra_params = fixed_camera is None
     mapping.ba_use_gpu = False
     mapping.use_prior_position = False
     mapping.extract_colors = False
@@ -184,6 +204,8 @@ def _options(p, nodes, output, vocab_tree, threads):
             'initial_params': [SFM_POLICY['focal_length_factor'] * max(width, height), width / 2, height / 2, 0.],
             'frame_ids': [n['frame_id'] for n in nodes if (n['width'], n['height']) == (width, height)],
             'reader': reader})
+        if fixed_camera is not None:
+            groups[-1].update(initial_params=fixed_camera['params'], fixed_intrinsics=True)
     return {'extraction': extraction, 'matching': matching, 'pairing': pairing,
             'verification': verification, 'mapping': mapping, 'camera_groups': groups}
 
@@ -229,6 +251,9 @@ def _extract(p, output, options, records):
             camera = p.Camera.create_from_model_id(group['camera_id'], p.CameraModelId.SIMPLE_RADIAL,
                 group['initial_params'][0], group['width'], group['height'])
             camera.has_prior_focal_length = False
+            if group.get('fixed_intrinsics'):
+                camera.params = np.asarray(group['initial_params'], dtype=float)
+                camera.has_prior_focal_length = True
             database.write_camera(camera, use_camera_id=True)
     names = {item['frame_id']: item['image_name'] for item in records}
     for group in options['camera_groups']:
@@ -384,7 +409,10 @@ def run_sfm_baseline(args):
     if not vocab_tree.is_file() or sha256(vocab_tree) != VOCAB_TREE_SHA256:
         raise ValueError('Provide the pinned official SIFT vocabulary tree with its expected SHA256.')
     p = _runtime()
-    options = _options(p, inputs['nodes'], output, vocab_tree, args.threads)
+    calibration_path = getattr(args, 'camera_calibration', None)
+    calibration = _camera_calibration(calibration_path, inputs['nodes']) if calibration_path is not None else None
+    options = _options(p, inputs['nodes'], output, vocab_tree, args.threads,
+                       None if calibration is None else calibration['camera'])
     source_hashes = {str(path): sha256(path) for path in sorted(Path(__file__).parent.glob('*.py'))}
     frozen_hashes = {**inputs['input_sha256'], **source_hashes, str(vocab_tree): VOCAB_TREE_SHA256}
     policy = {'schema_version': 1, 'policy': dict(SFM_POLICY), 'pycolmap_version': p.__version__,
@@ -393,6 +421,11 @@ def run_sfm_baseline(args):
         'input_sha256': inputs['input_sha256'], 'algorithm_source_sha256': source_hashes,
         'vocabulary': {'path': str(vocab_tree), 'url': VOCAB_TREE_URL, 'sha256': VOCAB_TREE_SHA256},
         'source_video_redecoded': False, 'old_features_or_geometry_imported': False, 'changes_approval': False}
+    if calibration is not None:
+        frozen_hashes[calibration['path']] = calibration['sha256']
+        _verify_hashes({calibration['path']: calibration['sha256']})
+        policy['fixed_camera_calibration'] = calibration
+        policy['policy']['calibration'] = 'Fixed SIMPLE_RADIAL intrinsics supplied in native COLMAP coordinates.'
     policy['fingerprint_sha256'] = hashlib.sha256(_canonical(policy)).hexdigest()
     output.mkdir(parents=True)
     phase = 'prepare_native_images_and_masks'
@@ -452,6 +485,12 @@ def run_sfm_baseline(args):
             folder.mkdir(exist_ok=True)
             reconstruction.write(folder)
         diagnostics = summarize_reconstructions(reconstructions, records, options['mapping'])
+        if calibration is not None:
+            for model in diagnostics['models']:
+                for camera in model['cameras']:
+                    if not np.array_equal(camera['params'], calibration['camera']['params']):
+                        raise ValueError('COLMAP changed the supplied fixed camera calibration.')
+                    camera['calibration_status'] = 'fixed_from_input_calibration'
         write_json(output / 'models.json', diagnostics)
         _verify_hashes(frozen_hashes)
         summary = {'stage': 'sfm_baseline', 'status': 'reconstructed' if reconstructions else 'no_reconstruction',
@@ -461,7 +500,9 @@ def run_sfm_baseline(args):
             'model_count': len(diagnostics['models']), 'database': {key: value for key, value in database_summary.items() if key != 'pairs'},
             'models': [{key: value for key, value in model.items() if key not in ('frames', 'display_points')} for model in diagnostics['models']],
             'preservation': {'verified': True, 'source_video_redecoded': False, 'old_geometry_imported': False},
-            'limitations': ['Thermal video only; unknown intrinsics are self-estimated and may be ambiguous under planar or weak-parallax motion.',
+            'limitations': [
+                ('Camera intrinsics are fixed to the supplied calibration. Pose and depth uncertainty remain under planar or weak-parallax motion.'
+                 if calibration is not None else 'Thermal video only; unknown intrinsics are self-estimated and may be ambiguous under planar or weak-parallax motion.'),
                 'Reprojection errors are fitted residuals, not independent or heldout 3D/map accuracy.',
                 'The constant-camera-per-resolution assumption cannot detect zoom, focus changes or electronic stabilization.',
                 'Components have independent arbitrary gauges and scales; no metric/geographic frame or forced merging is provided.',
