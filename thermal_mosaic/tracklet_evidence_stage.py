@@ -81,15 +81,20 @@ def _load_groups(group_run):
     return summary_path, summary, artifacts, grouping, projected
 
 
-def _tracklet_input_paths(run, summary):
+def _tracklet_input_paths(run, summary=None):
     index_path = _inside(run, 'frame_index.json')
     manifest_path = _inside(run, 'tracklets/manifest.json')
+    manifest_digest = sha256(manifest_path) if summary is None else None
     manifest = _read(manifest_path)
     if manifest.get('status') != 'complete':
         raise ValueError('Source tracklets are incomplete.')
     observations_path = _inside(run / 'tracklets', manifest['observations'])
     paths = (index_path, manifest_path, observations_path)
-    hashes = {str(path): summary['source_inputs_sha256'].get(str(path)) for path in paths}
+    if summary is None:
+        hashes = {str(index_path): manifest['frame_index_sha256'], str(manifest_path): manifest_digest,
+                  str(observations_path): manifest['observations_sha256']}
+    else:
+        hashes = {str(path): summary['source_inputs_sha256'].get(str(path)) for path in paths}
     for path in paths:
         _require_digest(path, hashes[str(path)])
     if (manifest['frame_index_sha256'] != hashes[str(index_path)]

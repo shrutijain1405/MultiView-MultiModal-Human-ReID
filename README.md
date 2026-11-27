@@ -35,6 +35,8 @@ The drone demonstration uses saved hybrid tracklets. To reuse a normalized expor
 
 For saved hybrid exports with `source_video_frame`, `source_video_pts_seconds`, and `bbox_xywh_pixels`, add `--tracklet-format legacy`. Use `--allow-trailing-tracklets` for a verified prefix clip with the original frame numbering and timestamps.
 
+With ground truth, run `video-panorama evaluate-tracklets --run "$RUN" --ground-truth "$GROUND_TRUTH_JSON" --output "$RUN/evaluation/tracklets"` before mapping. The report shows annotated box coverage and verified identities using the same frame matching rules as group evaluation.
+
 ## 2. Build the COLMAP mosaic
 
 Run one command at a time and review the printed output before approving the next stage.

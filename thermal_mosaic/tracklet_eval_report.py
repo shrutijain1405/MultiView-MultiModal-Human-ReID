@@ -27,6 +27,12 @@ MEMBER_OUTCOME = {
     'unscored': 'Unscored',
     'verified_unassigned': 'Verified in unassigned group',
 }
+TRACKLET_STATUS = {
+    'assigned': 'Verified',
+    'no_matches': 'No matched boxes',
+    'fewer_than_five_matched_frames': 'Fewer than five matched frames',
+    'mixed_identity_votes': 'Mixed identity votes',
+}
 
 
 STYLE = '''
@@ -358,6 +364,73 @@ def write_group_evaluation_report(path, report):
     {release_note}
   </footer>
 </main><script>{SCRIPT}</script></body></html>
+'''
+    path.write_text(html, encoding='utf-8')
+    return path
+
+
+def _box_coverage(percentage):
+    return '—' if percentage is None else f'{percentage:.1%}'
+
+
+def write_tracking_evaluation_report(path, report):
+    path = Path(path)
+    counts = report['counts']
+    policy = report['policy']
+    truth_rows = []
+    for identity, row in report['ground_truth'].items():
+        coverage = _box_coverage(row['annotated_box_coverage'])
+        truth_rows.append(f'<tr><th scope="row">{_h(identity)}</th><td>{row["annotations"]:,}</td>'
+                          f'<td>{row["matched_annotations"]:,}</td><td>{coverage}</td>'
+                          f'<td>{row["verified_tracklets"]:,}</td></tr>')
+    tracklet_rows = []
+    for tracklet, row in report['tracklets'].items():
+        identity = row['assigned_casualty_id']
+        votes = row['matches_by_casualty']
+        ballot = ', '.join(f'{_h(key)} ({value:,})' for key, value in sorted(votes.items()))
+        tracklet_rows.append(f'<tr><th scope="row">{_h(tracklet)}</th>'
+                             f'<td>{_h(identity) if identity is not None else "—"}</td>'
+                             f'<td>{TRACKLET_STATUS[row["status"]]}</td><td>{row["observations"]:,}</td>'
+                             f'<td>{sum(votes.values()):,}</td><td>{ballot or "—"}</td></tr>')
+    release = report.get('ground_truth_release')
+    release_note = f'<p>Ground-truth release · {_h(release)}</p>' if release else ''
+    coverage = _box_coverage(counts['annotated_box_coverage'])
+    provisional = ('<p><strong>Provisional metrics.</strong> The ground-truth annotations have not been reviewed.</p>'
+                   if report.get('ground_truth_status') == 'unreviewed_annotation_export' else '')
+    html = f'''<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracklet evaluation</title><style>{STYLE}</style></head>
+<body><main>
+  <header>
+    <h1>Tracklet evaluation</h1>
+    <p>Frame-level matching uses IoU of at least {policy['frame_iou_threshold']:.2f} or full containment of the prediction.
+      An identity is verified when at least {policy['minimum_matched_frames']} frames match and at least {policy['minimum_identity_share']:.0%} of the matches agree.</p>
+    {provisional}
+    <nav aria-label="Report sections"><a href="#truth">Ground-truth coverage</a><a href="#tracklets">Tracklets</a><a href="metrics.json">Metrics JSON</a></nav>
+  </header>
+  <dl class="metrics">
+    <div class="metric"><dt>Matched annotated boxes</dt><dd>{counts['matched_gt_annotations']:,} / {counts['gt_annotations']:,}</dd></div>
+    <div class="metric"><dt>Annotated box coverage</dt><dd>{coverage}</dd></div>
+    <div class="metric"><dt>Verified tracklets</dt><dd>{counts['verified_tracklets']:,} / {counts['predicted_tracklets']:,}</dd></div>
+    <div class="metric"><dt>Casualties with verified tracklets</dt><dd>{counts['casualties_with_verified_tracklets']:,} / {counts['annotated_casualties']:,}</dd></div>
+  </dl>
+  <section class="panel" id="truth" aria-labelledby="truth-title">
+    <div class="panel-heading"><h2 id="truth-title">Ground-truth coverage</h2></div>
+    <div class="table-wrap"><table><thead><tr><th scope="col">Casualty</th><th scope="col">Annotated boxes</th>
+      <th scope="col">Matched boxes</th><th scope="col">Coverage</th><th scope="col">Verified tracklets</th>
+      </tr></thead><tbody>{''.join(truth_rows)}</tbody></table></div>
+  </section>
+  <section class="panel" id="tracklets" aria-labelledby="tracklets-title">
+    <div class="panel-heading"><div><h2 id="tracklets-title">Tracklets</h2><p>{counts['unscored_tracklets']:,} unscored</p></div></div>
+    <div class="table-wrap"><table><thead><tr><th scope="col">Tracklet</th><th scope="col">Verified ID</th>
+      <th scope="col">Status</th><th scope="col">Observations</th><th scope="col">Matched frames</th><th scope="col">Identity votes</th>
+      </tr></thead><tbody>{''.join(tracklet_rows)}</tbody></table></div>
+  </section>
+  <footer class="scope">
+    <p>Annotations were available on {counts['annotated_frames']:,} of {counts['indexed_frames']:,} indexed frames.</p>
+    {release_note}
+  </footer>
+</main></body></html>
 '''
     path.write_text(html, encoding='utf-8')
     return path
