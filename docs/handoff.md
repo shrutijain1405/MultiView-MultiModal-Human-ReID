@@ -1,6 +1,16 @@
 # Thermal mosaic and tracklet Re-ID handoff
 
-The production pipeline takes a video, generates Qwen3-VL + SAM3 tracklets or imports an existing hybrid export, builds a COLMAP mosaic, localizes the remaining source frames, projects tracklets onto the mosaic, and uses spatial DBSCAN to group tracklets for person Re-ID. The group viewer links map positions to member tracklets, sampled crops, and clips. Hungarian matching evaluates each group's assigned identity and reports missed or split ground-truth identities.
+## Project goal and status
+
+The project aims to track and re-identify casualties across two viewpoints and infrared modalities. The downward-looking drone camera captures thermal infrared (IR), and the front-facing ground robot camera captures near-infrared (near-IR). The goal is to follow each casualty within each video, reconnect fragmented tracklets, and recognize the same casualty across the drone and robot views under one identity. Each identity should link back to the source frames and, where geometry supports it, to its location on the map.
+
+| Scope | Current status |
+| --- | --- |
+| Within the drone video | The pipeline has been run end to end using saved Qwen3-VL + SAM3 tracklets. The COLMAP mosaic, frame localization, projected-tracklet viewer, DBSCAN grouping, and evaluation against accepted drone ground truth are available. See [Completed drone run](#completed-drone-run). |
+| Within the ground-robot video | The full video and converted annotations are packaged. Frame alignment and annotation format are verified. The production robot tracking, BEV reconstruction, frame localization, grouping, and evaluation are pending. |
+| Across the drone and robot views | Cross-view, cross-modal matching and its evaluation are pending. The two annotation releases share 14 label values that can be used as candidates for verifying cross-view identities. The drone results below measure Re-ID within the drone video. |
+
+The current single-video pipeline generates Qwen3-VL + SAM3 tracklets or imports an existing hybrid export, builds a COLMAP mosaic, localizes the remaining source frames, and uses spatial DBSCAN to group projected tracklets. The viewer links map positions to member tracklets, sampled crops, and clips. Hungarian matching evaluates each group's assigned identity and reports missed or split ground-truth identities.
 
 ## Data
 
@@ -46,6 +56,10 @@ The workstation's completed run lives under `runs/drone-clipped/` in the pipelin
 
 For a workstation restore, the backup is under `~/projects/reid_panorama_backup_20261108/`. Under its `related_local_work/thermal_mosaic_20261105/`, find the original COLMAP reconstruction in `outputs/portable_run_v1/sfm/colmap_v1/` and the plane mosaic in `outputs/portable_run_v1/projection/plane_v1/`. The finalized legacy hybrid predictions, native keyframe cache and vocabulary tree are in `work/portable_pipeline/map_explorer_inputs/predictions.jsonl`, `work/portable_pipeline/native_alignment_v2/` and `work/portable_pipeline/vocab_tree_faiss_flickr100K_words256K.bin`, respectively. Keep the reconstructed model, windowed keyframe observations and plane transform together when relocalizing.
 
-## Next run
+Earlier comparisons of platform timestamps and casualty logs are archived under the same backup root at `remote_supplement_20261108/dataset/NIGHT_AMBUSH_AND_CROSS_YEAR_FINDINGS.md`. They provide hypotheses to check. Visual drone-to-robot identity matches still need verification.
 
-The robot video has not been run through tracking, reconstruction, localization or evaluation. Start with the full robot MP4 and its converted annotations, using a new run directory and the pinned Qwen/SAM snapshots and COLMAP vocabulary. Review the plane fit and localization coverage before interpreting the spatial groups, since the robot camera has a ground-level viewpoint.
+## Next steps
+
+1. Validate a ground-plane BEV on a short robot segment with translation and a turn. Reuse COLMAP for reconstruction and localization, identify the ground plane explicitly, and check that repeated ground features align across views.
+2. Run the robot tracking and mapping pipeline in a new run directory with the pinned Qwen/SAM snapshots and COLMAP vocabulary. Use the visible ground contact or footprint when projecting casualties from the front-facing camera. Review the robot annotations before treating the evaluation as ground truth.
+3. Verify cross-view identity correspondences and establish which time or map relationships the two recordings support. Then match casualty tracks across the drone thermal and robot near-IR views and evaluate the shared identities against the verified correspondences.
