@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "video-mosaic-pipeline"
-version = "0.7.1"
-description = "Hybrid person tracklets, COLMAP mosaics, DBSCAN groups, and identity evaluation"
+version = "0.8.0"
+description = "Two-view thermal UAV tracking, stitched COLMAP maps, person Re-ID, and geometric box backfill"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "opencv-python-headless>=4.8", "Pillow>=9", "scipy>=1.10"]
 
@@ -14,8 +14,20 @@ sfm = ["pycolmap==4.2.1"]
 tracking = ["torch==2.11.0", "torchvision==0.26.0", "transformers==5.6.2", "accelerate==1.13.0"]
 
 [project.scripts]
+uav-reid-prepare = "stitched_reid.prepare_views:main"
+uav-reid = "stitched_reid.run_stitched_reid_pipeline:main"
 video-panorama = "thermal_mosaic.workflow:main"
 video-mosaic-explorer = "thermal_mosaic.map_explorer:main"
 
 [tool.setuptools.packages.find]
-include = ["thermal_mosaic*", "reid_pipeline*"]
+include = ["thermal_mosaic*", "reid_pipeline*", "stitched_reid*"]
+
+[tool.setuptools.package-data]
+stitched_reid = [
+    "component_clustering_review/*.html",
+    "component_clustering_review/*.css",
+    "component_clustering_review/*.js",
+    "final_group_video_overlay/*.html",
+    "final_group_video_overlay/*.css",
+    "final_group_video_overlay/*.js",
+]

@@ -33,7 +33,7 @@ Intersections require finite coordinates and positive depth. The renderer projec
 
 [Localization](localization.md) attempts a pose for each indexed frame against the fixed reconstruction. Rejected frames retain a failure reason. To group tracks, the pipeline projects each supported detection center onto the same fitted plane and uses the resulting map coordinates. The reported map distances use the saved raster's pixel scale.
 
-The optional `video-mosaic-explorer` displays the saved plane and its registered keyframes. Use the DBSCAN review for projected tracklet paths, assigned group IDs, and member clips.
+The optional `video-mosaic-explorer` displays the saved plane and its registered keyframes. Use the stitched component review at `comparison/index.html` for projected tracks and spatial groups after map merging.
 
 ## Review files
 
@@ -45,5 +45,4 @@ The optional `video-mosaic-explorer` displays the saved plane and its registered
 | COLMAP model | `sfm/colmap/review.html` |
 | Plane projection | `projection/plane/review.html` |
 | Frame localization | `localization/review.html` |
-| DBSCAN groups | `tracklet-groups/index.html` |
-| Group evaluation | `evaluation/group-review/index.html` |
+| Stitched-map DBSCAN groups | `<merged-run>/comparison/index.html` |

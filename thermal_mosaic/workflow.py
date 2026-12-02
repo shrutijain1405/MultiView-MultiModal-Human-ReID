@@ -167,30 +167,6 @@ def localize(args):
     return run_localization(args)
 
 
-def group_tracklets_command(args):
-    from .tracklet_group_stage import run_tracklet_group_stage
-
-    return run_tracklet_group_stage(args)
-
-
-def group_media_command(args):
-    from .tracklet_evidence_stage import run_tracklet_evidence_stage
-
-    return run_tracklet_evidence_stage(args)
-
-
-def group_dbscan_command(args):
-    from .tracklet_dbscan_stage import run_tracklet_dbscan_stage
-
-    return run_tracklet_dbscan_stage(args)
-
-
-def evaluate_groups_command(args):
-    from .tracklet_eval_stage import run_tracklet_evaluation
-
-    return run_tracklet_evaluation(args)
-
-
 def evaluate_tracklets_command(args):
     from .tracklet_eval_stage import run_tracking_evaluation
 
@@ -200,7 +176,7 @@ def evaluate_tracklets_command(args):
 def parser():
     root = argparse.ArgumentParser(
         prog='video-panorama',
-        description='Generate hybrid person tracklets, build a COLMAP mosaic, and group tracklets with DBSCAN.',
+        description='Prepare hybrid person tracklets and COLMAP geometry for stitched UAV Re-ID.',
     )
     commands = root.add_subparsers(dest='command', required=True)
     intake = commands.add_parser('prepare', help='Index the video, import or generate person tracklets, and write a review.')
@@ -254,39 +230,12 @@ def parser():
     localization.add_argument('--threads', type=int, default=4, help='Number of CPU workers.')
     localization.set_defaults(func=localize)
 
-    groups = commands.add_parser('group-tracklets', help='Project person tracklets onto the mosaic and group them with DBSCAN.')
-    groups.add_argument('--run', type=Path, required=True, help='Indexed run with normalized tracklets.')
-    groups.add_argument('--localization', type=Path, required=True, help='Completed per-frame localization.')
-    groups.add_argument('--plane', type=Path, required=True, help='Saved plane preview used by localization.')
-    groups.add_argument('--output', type=Path, required=True, help='New directory for the group review.')
-    groups.set_defaults(func=group_tracklets_command)
-
-    media = commands.add_parser('group-media', help='Add original-video crops, source samples and member clips to a group review.')
-    media.add_argument('--run', type=Path, required=True, help='Indexed run with the original tracklet observations.')
-    media.add_argument('--groups', type=Path, required=True, help='Existing tracklet group review.')
-    media.add_argument('--output', type=Path, required=True, help='New directory for the group evidence review.')
-    media.add_argument('--ffmpeg', default='ffmpeg')
-    media.add_argument('--threads', type=int, default=4)
-    media.set_defaults(func=group_media_command)
-
-    dbscan = commands.add_parser('group-dbscan', help='Regroup projected tracklets by their median map locations.')
-    dbscan.add_argument('--run', type=Path, required=True, help='Indexed video run for the group review.')
-    dbscan.add_argument('--groups', type=Path, required=True, help='Existing tracklet group review with projected paths.')
-    dbscan.add_argument('--output', type=Path, required=True, help='New directory for the DBSCAN review.')
-    dbscan.set_defaults(func=group_dbscan_command)
-
     tracking_evaluation = commands.add_parser('evaluate-tracklets', help='Measure tracklet identity and annotated box coverage.')
     tracking_evaluation.add_argument('--run', type=Path, required=True, help='Indexed run with normalized tracklets.')
     tracking_evaluation.add_argument('--ground-truth', type=Path, required=True, help='Ground-truth JSON in source-frame coordinates.')
     tracking_evaluation.add_argument('--output', type=Path, required=True, help='New directory for the evaluation report.')
     tracking_evaluation.set_defaults(func=evaluate_tracklets_command)
 
-    evaluation = commands.add_parser('evaluate-groups', help='Measure group identities, missed casualties, and splits.')
-    evaluation.add_argument('--run', type=Path, required=True, help='Indexed run with normalized tracklets.')
-    evaluation.add_argument('--groups', type=Path, required=True, help='Saved review of predicted tracklet groups.')
-    evaluation.add_argument('--ground-truth', type=Path, required=True, help='Ground-truth JSON in source-frame coordinates.')
-    evaluation.add_argument('--output', type=Path, required=True, help='New directory for the evaluation report.')
-    evaluation.set_defaults(func=evaluate_groups_command)
     return root
 
 

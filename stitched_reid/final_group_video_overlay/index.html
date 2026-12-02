@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Final groups on video</title>
+  <link rel="stylesheet" href="review.css">
+  <script src="review.js" defer></script>
+</head>
+<body>
+  <main class="workspace">
+    <header class="page-heading">
+      <h1>Final groups on video</h1>
+      <p id="load-status" role="status">Loading video annotations…</p>
+    </header>
+    <section id="review" class="review" aria-label="Video overlay review" hidden>
+      <section class="player-card" aria-label="Video and playback controls">
+        <div class="toolbar">
+          <fieldset>
+            <legend>View</legend>
+            <div id="views" class="segments"></div>
+          </fieldset>
+        </div>
+        <div id="stage" class="stage">
+          <video id="video" muted playsinline preload="metadata" aria-label="Thermal source video"></video>
+          <svg id="overlay" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" aria-hidden="true"></svg>
+          <div id="video-status" class="video-status" role="status" hidden></div>
+        </div>
+        <div class="player-controls">
+          <div class="readout">
+            <output id="frame-readout">Frame —</output>
+            <output id="time-readout">0:00.000</output>
+          </div>
+          <input id="timeline" type="range" min="1" max="1" value="1" step="1" aria-label="Seek to frame">
+          <div class="transport">
+            <button id="play" type="button">Play</button>
+            <button id="previous" type="button" aria-label="Previous frame">‹ Frame</button>
+            <button id="next" type="button" aria-label="Next frame">Frame ›</button>
+            <label class="jump">Go to frame <input id="frame-input" type="number" min="1" max="1" value="1" inputmode="numeric"></label>
+            <label class="speed">Speed <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+          </div>
+        </div>
+        <div id="layer-controls" class="layers" aria-label="Overlay layers">
+          <label><input type="checkbox" id="show-gt" checked> <span class="line solid"></span>Ground truth</label>
+          <label><input type="checkbox" id="show-grouped" checked> <span class="line dashed"></span>Grouped predictions</label>
+          <label><input type="checkbox" id="show-ungrouped" checked> <span class="line gray"></span>Ungrouped predictions</label>
+          <label><input type="checkbox" id="show-geometry" checked> <span class="line dashed"></span>Geometric fills</label>
+        </div>
+      </section>
+      <aside class="legend-card" aria-label="Group color key">
+        <div class="legend-heading">
+          <h2>Group color key</h2>
+          <p id="frame-counts"></p>
+          <p>Matched predictions use their group’s most frequent verified GT identity. Unmatched and ungrouped predictions are gray.</p>
+        </div>
+        <div id="legend"></div>
+      </aside>
+    </section>
+  </main>
+</body>
+</html>

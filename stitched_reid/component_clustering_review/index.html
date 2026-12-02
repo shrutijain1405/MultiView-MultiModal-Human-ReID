@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UAV tracklet grouping</title>
+  <link rel="stylesheet" href="review.css">
+  <script src="review.js" defer></script>
+</head>
+<body>
+  <div class="layout">
+    <header class="heading">
+      <div>
+        <h1>UAV tracklet grouping</h1>
+        <p id="pipeline-description">Compare grouping within each reconstruction with grouping after map registration.</p>
+      </div>
+      <a id="back-link" class="back-link" hidden>Reconstruction components <span aria-hidden="true">↗</span></a>
+    </header>
+
+    <section class="overview" aria-label="B³ comparison">
+      <div class="overview-scroller">
+        <table>
+          <caption>B³ across both views</caption>
+          <thead>
+            <tr><th scope="col">Stage</th><th scope="col">Precision</th><th scope="col">Recall</th><th scope="col">Groups</th><th scope="col">Grouped tracklets</th><th scope="col">Grouped without GT</th></tr>
+          </thead>
+          <tbody id="aggregate-rows"></tbody>
+        </table>
+      </div>
+      <p id="aggregate-note" class="metric-note" hidden></p>
+    </section>
+
+    <main>
+      <nav class="stages" aria-label="Grouping stage">
+        <button type="button" id="component-stage" aria-pressed="true">Component groups</button>
+        <button type="button" id="merge-stage" aria-pressed="false">Merged groups</button>
+      </nav>
+
+      <div id="load-status" class="placeholder" role="status">Loading map and grouping results…</div>
+      <section id="review" class="review" aria-labelledby="map-title" hidden>
+        <div class="map-navigation">
+          <div id="map-choices" class="map-choices" aria-label="Available maps"></div>
+          <a id="registration-link" class="registration-link" hidden>Registration details <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="review-grid">
+          <section class="map-card">
+            <div class="map-header">
+              <div><h2 id="map-title" tabindex="-1"></h2><p id="map-status" class="map-status" hidden></p></div>
+              <div class="zoom-tools" aria-label="Map zoom">
+                <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+                <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+                <button type="button" id="fit-map">Fit</button>
+              </div>
+            </div>
+            <p id="map-note" class="map-note" hidden></p>
+            <div id="map-controls" class="map-controls">
+              <label><input type="checkbox" id="show-tracks" checked> Grouped tracklets</label>
+              <label><input type="checkbox" id="show-centers" checked> Group centers</label>
+              <label id="noise-toggle"><input type="checkbox" id="show-noise"> Ungrouped tracklets</label>
+              <span class="map-guide">Click to inspect · Drag to pan</span>
+            </div>
+            <div id="map-view" class="map-view">
+              <svg id="map-svg" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Map with overlaid tracklets and group centers" hidden>
+                <defs><clipPath id="viewport-clip"><rect id="viewport-rect"></rect></clipPath></defs>
+                <g clip-path="url(#viewport-clip)">
+                  <image id="map-image"></image>
+                  <g id="noise-layer"></g>
+                  <g id="trajectory-layer"></g>
+                  <g id="center-layer"></g>
+                </g>
+              </svg>
+              <img id="sparse-image" alt="Sparse COLMAP reconstruction preview" hidden>
+              <div id="map-placeholder" class="placeholder" hidden></div>
+              <div id="map-tooltip" class="tooltip" role="tooltip" hidden></div>
+            </div>
+          </section>
+
+          <aside class="detail-card" aria-labelledby="metrics-title">
+            <h2 id="metrics-title">Selected map</h2>
+            <dl id="map-metrics" class="map-metrics"></dl>
+            <p id="scope-note" class="metric-note" hidden></p>
+            <section class="groups-panel" aria-labelledby="groups-title">
+              <div class="section-heading"><h3 id="groups-title">Groups</h3><button type="button" class="clear-button" id="clear-selection" hidden>Clear selection</button></div>
+              <div id="group-list" class="group-list"></div>
+            </section>
+            <section id="selection" class="selection" aria-live="polite"></section>
+          </aside>
+        </div>
+        <div class="overview map-scores" id="map-scores">
+          <div class="overview-scroller">
+            <table>
+              <caption id="map-scores-title"></caption>
+              <thead>
+                <tr><th scope="col">Map</th><th scope="col">B³ precision</th><th scope="col">B³ recall</th><th scope="col">Groups</th><th scope="col">Projected tracklets</th><th scope="col">Grouped tracklets</th></tr>
+              </thead>
+              <tbody id="map-score-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
