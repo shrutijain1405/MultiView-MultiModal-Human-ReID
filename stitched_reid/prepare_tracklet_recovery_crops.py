@@ -2,14 +2,13 @@ import argparse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import json
-import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import cv2
 
 from .evaluate_tracklet_recovery import UNPROJECTED_QUERY_SCOPE, appearance_query_cohort
-from .appearance_data import read_scores, write_view_crops
+from .appearance_data import read_scores, validate_score_coverage, write_view_crops
 from .prepare_tracklet_verification import crop_geometry, read_json, read_run
 from thermal_mosaic.io import sha256
 
@@ -21,17 +20,6 @@ TIGHT_SAMPLE_POLICY = (
     "samples, resolving ties by earlier frame ID. Use unused observed frames until exhausted, "
     "then permit repetitions from observed frames on short tracklets."
 )
-
-
-def retained_keys(input_views, scores, threshold):
-    retained = {(view, tracklet_id) for view, (_, _, tracks) in input_views.items() for tracklet_id in tracks}
-    expected = {key for key, row in scores.items() if row["score_yes"] >= threshold}
-    if retained != expected:
-        raise ValueError(
-            f"Confidence-filtered inputs do not match saved scores at {threshold:g}: "
-            f"{len(retained - expected)} unexpected and {len(expected - retained)} missing tracklets"
-        )
-    return retained
 
 
 def prepare_gallery(spatial, scores, retained, main_island):
@@ -108,13 +96,11 @@ def main():
     for flag in ("groups", "scores", "view-a", "view-b", "output"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
     parser.add_argument("--main-island", required=True)
-    parser.add_argument("--confidence-threshold", type=float, default=0.10)
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--ffmpeg", default="ffmpeg")
     args = parser.parse_args()
-    threshold = args.confidence_threshold
-    if args.threads < 1 or not math.isfinite(threshold) or not 0 <= threshold <= 1:
-        parser.error("threads must be positive and the confidence threshold between zero and one")
+    if args.threads < 1:
+        parser.error("threads must be positive")
     output = args.output.resolve()
     if output.exists():
         raise FileExistsError(f"Output already exists: {output}")
@@ -122,7 +108,8 @@ def main():
     input_views = {view: read_run(path.resolve(strict=True))
                    for view, path in (("A", args.view_a), ("B", args.view_b))}
     scores = read_scores(args.scores, input_views)
-    retained = retained_keys(input_views, scores, threshold)
+    retained = {(view, tracklet_id) for view, (_, _, tracks) in input_views.items() for tracklet_id in tracks}
+    validate_score_coverage(retained, scores)
     spatial = read_json(args.groups)
     gallery, grouped = prepare_gallery(spatial, scores, retained, args.main_island)
     scope, projected, eligible_queries = appearance_query_cohort(spatial, retained, grouped)
@@ -157,7 +144,7 @@ def main():
                   "crops": crop_count * len(requested)}
         manifest = {
             "schema_version": 1, "main_island": args.main_island,
-            "confidence_threshold": threshold, "crop_bbox_dimension_scale": 1.0,
+            "confidence_threshold": 0.0, "crop_bbox_dimension_scale": 1.0,
             "crops_per_tracklet": crop_count, "groups": groups,
             "gallery": {group_id: embedding_id(key) for group_id, key in gallery.items()},
             "queries": [embedding_id(key) for key in queries],

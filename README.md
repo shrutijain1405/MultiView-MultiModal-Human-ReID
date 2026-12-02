@@ -2,18 +2,20 @@
 
 Build a separate COLMAP mosaic from each downward-looking thermal video. Register overlapping components, group trajectories in the resulting maps, recover identities visually, and transfer observed boxes into missing localized frames. Maps use relative image-derived coordinates.
 
-The [editable pipeline diagram](docs/pipeline-diagram.drawio) opens in diagrams.net. The [pipeline summary](docs/pipeline-summary.pdf) describes the inputs and outputs of all eight modules. See the [benchmark handoff](docs/handoff.md) for the measured two-view result and how it was obtained.
+The poster has an overview and eight enlarged module panels in the [editable diagrams.net file](docs/pipeline-diagram.drawio) and the [vector PDF](docs/pipeline-poster.pdf). The [pipeline summary](docs/pipeline-summary.pdf) describes each module's inputs and outputs. See the [benchmark handoff](docs/handoff.md) for the measured two-view result.
 
 | Module | Consumes | Produces |
 |---|---|---|
 | Tracker | Indexed thermal video | Size-filtered Qwen3-VL and SAM3 trajectories |
-| Trajectory confidence | Three padded crops per trajectory | Qwen YES vs NO confidence and trajectories retained at ≥0.10 |
-| Per-view map stitching | Thermal frames and retained box masks | COLMAP components, plane mosaics and frame poses |
+| Trajectory confidence | Three padded crops per trajectory | Saved Qwen YES vs NO confidence for visual grouping |
+| Per-view map stitching | Thermal frames and masks from all size-filtered tracklets | COLMAP components, plane mosaics and frame poses |
 | Map merging | Rendered components from both views | Validated homographies and one common coordinate system per resulting map |
 | Spatial grouping | Projected trajectories in each resulting map | 30-map-pixel DBSCAN clusters, projected noise and unprojected trajectories |
 | Visual grouping · unmapped | Unprojected trajectories and the spatial gallery | One best AnyThermal group per unmapped trajectory with confidence strictly >0.70 |
 | Visual grouping · standalone | Standalone and main map groups | Accepted standalone-to-main merges at cosine ≥0.85 |
 | Backfill | Final identities, observed boxes and registered frames | Warped reference boxes for missing group observations |
+
+Every size-filtered trajectory goes to mapping. Qwen scores select group representatives and determine which unmapped trajectories qualify for forced visual matching.
 
 ## Install and prepare models
 

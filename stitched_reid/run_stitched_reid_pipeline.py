@@ -5,7 +5,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-from .metrics import sha256
+from .appearance_data import read_scores, validate_score_coverage
+from .metrics import read_retained, sha256
 
 
 STAGES = ("stitch", "project", "dbscan", "visual-grouping", "backfill")
@@ -52,6 +53,8 @@ def run_visual_grouping(args, run, groups, views, main, label_options, environme
                    "--groups", groups, "--scores", args.scores, "--view-a", views["A"], "--view-b", views["B"],
                    "--output", run / "crops", "--main-island", main, "--threads", args.threads, "--ffmpeg", args.ffmpeg)
     document = read_json(manifest)
+    if document.get("confidence_threshold", 0.0) != 0.0:
+        raise ValueError("Rebuild appearance artifacts from the complete size-filtered trajectory set.")
     if (document["source_groups_sha256"] != sha256(groups) or document["qwen_scores_sha256"] != sha256(args.scores)
             or document["crops_per_tracklet"] != 5 or document["crop_bbox_dimension_scale"] != 1.0):
         raise ValueError("Appearance artifacts do not match the final spatial groups, scores, and crop policy.")
@@ -106,6 +109,13 @@ def main():
     if not output.is_relative_to(workspace) or output.is_relative_to(mapped_views):
         parser.error("Write the merged run inside the workspace, in a separate directory from the per-view runs.")
     labels = {"A": args.view_a_labels, "B": args.view_b_labels} if args.view_a_labels else {}
+    if args.start != "backfill":
+        tracklets = set().union(*(read_retained(label, path / "tracklets" / "observations.jsonl")
+                                  for label, path in views.items()))
+        try:
+            validate_score_coverage(tracklets, read_scores(args.scores, views))
+        except ValueError as error:
+            parser.error(str(error))
     label_options = [item for label, path in labels.items() for item in (f"--view-{label.lower()}-labels", path)]
     registration_dir = output / "registration"
     registration_path = registration_dir / "registration.json"

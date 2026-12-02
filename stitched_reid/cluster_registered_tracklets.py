@@ -123,7 +123,7 @@ def build(args):
                          image_url=asset_url(args.registration.parent / island["mosaic"]),
                          dbscan_noise_tracklets=len(left_out), metrics=map_scores, groups=visual))
 
-    scope = "All verified input tracklets before the confidence filter."
+    scope = "All verified size-filtered input tracklets."
     stats = dict(retained_tracklets=len(retained), projected_tracklets=len(assigned),
                  unprojected_tracklets=len(unprojected), dbscan_noise_tracklets=len(noise),
                  candidate_projections=sum(map(len, candidates.values())),

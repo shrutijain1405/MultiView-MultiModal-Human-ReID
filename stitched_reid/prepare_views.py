@@ -14,7 +14,6 @@ from .score_tracklet_confidence import check_score
 from .size_filter_tracklets import write_cleaned
 
 
-CONFIDENCE_CUTOFF = 0.10
 VIEW_NAMES = ('view-a', 'view-b')
 PREPROCESSING = ('auto', 'raw', 'clahe', 'gaussian_clahe')
 
@@ -49,19 +48,6 @@ def match_scores(bundle, scores):
     if values.keys() != requests.keys() or len(values) != report['total']:
         raise ValueError('Each tracklet must have exactly one Qwen score.')
     return values
-
-
-def write_selected(prepared, selected, values):
-    observations = prepared / 'tracklets' / 'observations.jsonl'
-    retained = set()
-    selected.parent.mkdir(parents=True, exist_ok=True)
-    with observations.open(encoding='utf-8') as source, selected.open('x', encoding='utf-8') as output:
-        for line in source:
-            tracklet = json.loads(line)['tracklet_id']
-            if values[f'{prepared.name}:{tracklet}'] >= CONFIDENCE_CUTOFF:
-                retained.add(tracklet)
-                output.write(line)
-    return len(retained)
 
 
 def reconstruct(run, vocabulary, preprocessing, media):
@@ -151,9 +137,9 @@ def main(argv=None):
     if args.scores is None:
         invoke('stitched_reid.score_tracklet_confidence', '--input', bundle, '--output', score_directory,
                '--model-dir', scorer_model, '--device', args.device, '--batch-size', args.batch_size)
-        values = match_scores(bundle, scores)
+        match_scores(bundle, scores)
     else:
-        values = match_scores(bundle, args.scores)
+        match_scores(bundle, args.scores)
         score_directory.mkdir()
         copyfile(args.scores, scores)
         copyfile(args.scores.parent / 'summary.json', score_directory / 'summary.json')
@@ -161,15 +147,16 @@ def main(argv=None):
     preprocessing = (args.preprocessing_a, args.preprocessing_b)
     retained = {}
     for view, video, size_run, variant in zip(views, videos, size_stage, preprocessing):
-        selected = output / 'confidence-filtered' / f'{view.name}.jsonl'
-        retained[view.name] = write_selected(size_run, selected, values)
-        run_workflow('prepare', '--video', video, '--tracklets', selected, '--output', view,
+        tracklets = size_run / 'tracklets'
+        manifest = json.loads((tracklets / 'manifest.json').read_bytes())
+        retained[view.name] = manifest['audit']['retained_tracklet_count']
+        run_workflow('prepare', '--video', video, '--tracklets', tracklets / 'observations.jsonl', '--output', view,
                      '--ffprobe', args.ffprobe, *media)
         reconstruct(view, vocabulary, variant, media)
 
     write_json(output / 'prepared-views.json', {
         'status': 'complete', 'views': dict(zip(VIEW_NAMES, map(str, views))), 'scores': str(scores),
-        'scores_sha256': sha256(scores), 'confidence_cutoff': CONFIDENCE_CUTOFF,
+        'scores_sha256': sha256(scores), 'mapping_tracklets': 'all_size_filtered',
         'retained_tracklets': retained, 'source_tracklets': 'imported_size_filtered' if all(cached_tracks) else 'qwen_sam3',
     })
 

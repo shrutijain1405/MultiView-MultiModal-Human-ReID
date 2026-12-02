@@ -26,7 +26,7 @@ def appearance_query_cohort(spatial, retained, grouped):
     assignments = spatial["component_assignments"]
     projected = {track_key(row) for row in assignments}
     if len(projected) != len(assignments) or not grouped <= projected <= retained:
-        raise ValueError("Map assignments must cover each grouped tracklet exactly once and exclude filtered tracklets.")
+        raise ValueError("Map assignments must cover each grouped tracklet exactly once and refer to input tracklets.")
     return UNPROJECTED_QUERY_SCOPE, projected, retained - projected
 
 
@@ -35,7 +35,7 @@ def load_manifest(path, groups_path, groups, retained, spatial=None):
     count = document["crops_per_tracklet"]
     if count != 5 or document["crop_bbox_dimension_scale"] != 1.0:
         raise ValueError("The appearance manifest must use five tight crops per tracklet.")
-    confidence_threshold = float(document.get("confidence_threshold", 0.10))
+    confidence_threshold = float(document.get("confidence_threshold", 0.0))
     if not 0. <= confidence_threshold <= 1.:
         raise ValueError("The crop manifest has an invalid confidence threshold.")
     groups_hash = document.get("source_groups_sha256")
@@ -46,7 +46,7 @@ def load_manifest(path, groups_path, groups, retained, spatial=None):
     if len(assigned) != len(grouped_keys) or any(not members for members in groups.values()):
         raise ValueError("Spatial groups must be nonempty and have disjoint tracklet membership.")
     if not assigned <= retained:
-        raise ValueError("A spatial group contains a tracklet excluded by confidence filtering.")
+        raise ValueError("A spatial group contains a tracklet absent from the input observations.")
     if spatial is None:
         spatial = load_json(groups_path)
     scope, _, expected_queries = appearance_query_cohort(spatial, retained, assigned)
@@ -263,7 +263,7 @@ def evaluate(args):
     report = {
         "mode": mode, "fixed_thresholds": {"recovery": None, "standalone": args.standalone_threshold},
         "main_island": main, "encoder": name, "embedding_provenance": metadata,
-        "confidence_threshold": document.get("confidence_threshold", 0.10),
+        "confidence_threshold": document.get("confidence_threshold", 0.0),
         "crops_per_tracklet": document["crops_per_tracklet"],
         "retained_tracklets": len(retained), "eligible_ungrouped_tracklets": len(queries),
         "eligible_verified_ungrouped_tracklets": sum(labels.get(key) is not None for key in query_keys),

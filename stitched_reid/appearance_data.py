@@ -24,6 +24,16 @@ def read_scores(path, views):
     return scores
 
 
+def validate_score_coverage(tracklets, scores):
+    if tracklets != scores.keys():
+        raise ValueError(
+            'Mapped views and Qwen scores must cover the same size-filtered tracklets. '
+            f'Scored tracklets missing from the mapped-view inputs ({len(scores.keys() - tracklets)}). '
+            f'Mapped-view tracklets without a score ({len(tracklets - scores.keys())}). '
+            'Prepare the views with all size-filtered observations.'
+        )
+
+
 def write_view_crops(view, source, crops, staging, bundle, ffmpeg, threads):
     index, provenance, _ = source
     selection = defaultdict(list)
