@@ -2,8 +2,6 @@
 
 The objective is to re-identify the same people across two UAV videos captured from different views and sensors. The current workflow is designed for downward-looking thermal footage with shared ground coverage. It links detections to common identity groups and uses image-derived map coordinates.
 
-![UAV person Re-ID workflow showing per-view tracking and mapping, map merging, spatial grouping, visual recovery, cross-map grouping, and box backfill](docs/uav-reid-workflow.svg)
-
 ## How the pipeline works
 
 - **Track people in each view.** Qwen detects people in sampled frames. The Segment Anything video tracker propagates those detections through the footage to form tracklets. Size filtering removes box outliers before the tracklets go to mapping.
@@ -21,10 +19,8 @@ The objective is to re-identify the same people across two UAV videos captured f
 
 Use Linux with Python 3.12, FFmpeg with `-fps_mode` support, and FFprobe. For fresh tracking and confidence scoring, use a CUDA-capable GPU and install the pinned PyTorch build compatible with your runtime. See the [tracking environment and model requirements](docs/hybrid-tracking.md).
 
-The clone command skips the bundled video downloads. If you need the bundled videos, install Git LFS and follow the [dataset guide](datasets/README.md).
-
 ```bash
-GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/shrutijain1405/MultiView-MultiModal-Human-ReID.git
+git clone https://github.com/shrutijain1405/MultiView-MultiModal-Human-ReID.git
 cd MultiView-MultiModal-Human-ReID
 
 python3.12 -m venv .venv
@@ -54,7 +50,7 @@ If you already have the weights, set these variables to their local paths. Keep 
 
 ### Run tracking, mapping, and Re-ID
 
-Replace the video paths with your own files. Run from the repository root and choose unused output directories. Keep the videos inside the workspace if you want the review to link to the source footage.
+Supply your own video files at the paths below or replace them with paths to your footage. Run from the repository root and choose unused output directories. Keep the videos inside the workspace if you want the review to link to the source footage.
 
 ```bash
 VIDEO_A="$PWD/data/view-a.mp4"
@@ -87,4 +83,4 @@ From the repository root, run `python -m http.server --bind 127.0.0.1 8000` and 
 
 Ground truth is optional. For grouping metrics, pass `--ground-truth-a` and `--ground-truth-b` to `uav-reid-prepare`. Then pass the resulting `size-filtered/view-a/evaluation/tracklets/metrics.json` and `size-filtered/view-b/evaluation/tracklets/metrics.json` files under the prepared directory as `--view-a-labels` and `--view-b-labels` to `uav-reid`. For box metrics on annotated, localized frames, pass `--evaluation-dataset` pointing to a directory containing each view's `ground_truth.json` under `view-a/` and `view-b/`. The pipeline writes `evaluation.json` next to the backfilled boxes.
 
-See the [mapping method](docs/mosaic-method.md) and [frame localization guide](docs/localization.md) for implementation details. The [benchmark handoff](docs/handoff.md) documents the inputs used for the poster results. Run the repository checks with `python -m unittest discover -s tests`.
+See the [mapping method](docs/mosaic-method.md) and [frame localization guide](docs/localization.md) for implementation details. Run the repository checks with `python -m unittest discover -s tests`.
