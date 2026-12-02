@@ -1,56 +1,90 @@
-# Two-view thermal UAV tracking and Re-ID
+# UAV person tracking and re-identification
 
-Build a separate COLMAP mosaic from each downward-looking thermal video. Register overlapping components, group trajectories in the resulting maps, recover identities visually, and transfer observed boxes into missing localized frames. Maps use relative image-derived coordinates.
+The objective is to re-identify the same people across two UAV videos captured from different views and sensors. The current workflow is designed for downward-looking thermal footage with shared ground coverage. It links detections to common identity groups and uses image-derived map coordinates.
 
-The poster has an overview and eight enlarged module panels in the [editable diagrams.net file](docs/pipeline-diagram.drawio) and the [vector PDF](docs/pipeline-poster.pdf). The [pipeline summary](docs/pipeline-summary.pdf) describes each module's inputs and outputs. See the [benchmark handoff](docs/handoff.md) for the measured two-view result.
+![UAV person Re-ID workflow showing per-view tracking and mapping, map merging, spatial grouping, visual recovery, cross-map grouping, and box backfill](docs/uav-reid-workflow.svg)
 
-| Module | Consumes | Produces |
-|---|---|---|
-| Tracker | Indexed thermal video | Size-filtered Qwen3-VL and SAM3 trajectories |
-| Trajectory confidence | Three padded crops per trajectory | Saved Qwen YES vs NO confidence for visual grouping |
-| Per-view map stitching | Thermal frames and masks from all size-filtered tracklets | COLMAP components, plane mosaics and frame poses |
-| Map merging | Rendered components from both views | Validated homographies and one common coordinate system per resulting map |
-| Spatial grouping | Projected trajectories in each resulting map | 30-map-pixel DBSCAN clusters, projected noise and unprojected trajectories |
-| Visual grouping · unmapped | Unprojected trajectories and the spatial gallery | One best AnyThermal group per unmapped trajectory with confidence strictly >0.70 |
-| Visual grouping · standalone | Standalone and main map groups | Accepted standalone-to-main merges at cosine ≥0.85 |
-| Backfill | Final identities, observed boxes and registered frames | Warped reference boxes for missing group observations |
+## How the pipeline works
 
-Every size-filtered trajectory goes to mapping. Qwen scores select group representatives and determine which unmapped trajectories qualify for forced visual matching.
+- **Track people in each view.** Qwen detects people in sampled frames. The Segment Anything video tracker propagates those detections through the footage to form tracklets. Size filtering removes box outliers before the tracklets go to mapping.
+- **Score tracklet confidence.** Qwen sees padded crops sampled across each tracklet and estimates how likely they are to show a person from its yes and no answer scores. The pipeline saves this confidence for appearance matching and passes all size-filtered tracklets to mapping.
+- **Build per-view maps.** Mask people, select keyframes, and use COLMAP to match static features and estimate camera poses. Fit ground planes to the reconstructions, render mosaics, and localize additional frames where the geometry supports a pose.
+- **Merge overlapping maps.** Match features across component mosaics and validate overlap using held-out correspondences. Warp aligned components into a shared map with homographies. Usable components without validated alignment keep their own map coordinates.
+- **Group tracklets by location.** Project observed box centers onto the ground plane and summarize each tracklet by its median map position. Run DBSCAN separately in each map coordinate system. Keep unprojected tracklets available for visual recovery.
+- **Recover unprojected tracklets by appearance.** Encode tight thermal crops with frozen AnyThermal, then average and normalize their embeddings. Represent each spatial group by its highest-confidence tracklet. Match eligible unprojected tracklets above the confidence cutoff to the group with the highest cosine similarity.
+- **Link identity groups across maps.** Refresh the group representatives after visual recovery. Compare groups on standalone maps to groups on the main map and merge a best match when its cosine similarity passes the cutoff.
+- **Backfill missing observations.** Find localized frames near the group's mapped location where a box is missing. Choose an observed box from the same group and reconstruction component by comparing camera footprints. Project the reference box through the ground plane into the target frame and record its group ID and source frame.
 
-## Install and prepare models
+## Quick start
 
-Use Python 3.10 or later. Install FFmpeg with `-fps_mode` support, a compatible CUDA runtime for Qwen and SAM3, and the pinned PyCOLMAP dependency.
+### Set up the environment
+
+Use Linux with Python 3.12, FFmpeg with `-fps_mode` support, and FFprobe. For fresh tracking and confidence scoring, use a CUDA-capable GPU and install the pinned PyTorch build compatible with your runtime. See the [tracking environment and model requirements](docs/hybrid-tracking.md).
+
+The clone command skips the bundled video downloads. If you need the bundled videos, install Git LFS and follow the [dataset guide](datasets/README.md).
 
 ```bash
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/shrutijain1405/MultiView-MultiModal-Human-ReID.git
+cd MultiView-MultiModal-Human-ReID
+
+python3.12 -m venv .venv
+source .venv/bin/activate
 python -m pip install -e '.[sfm,tracking]'
 ```
 
-See [model setup](docs/hybrid-tracking.md) for Qwen3-VL-8B-Instruct and SAM3. Download the [pinned COLMAP vocabulary tree](https://github.com/colmap/colmap/releases/download/3.11.1/vocab_tree_faiss_flickr100K_words256K.bin) and the [AnyThermal checkpoint](https://huggingface.co/theairlabcmu/AnyThermal) at revision `76742480d895aa78754a705e3a798e565eb9ae14`. Supply local model directories. The visual stage can use a separate Python environment with PyTorch, torchvision and Transformers via `--encoder-python`.
+### Download the model snapshots
 
-## Run on two videos
-
-Set `VIDEO_A`, `VIDEO_B`, `QWEN`, `SAM`, `VOCAB`, and `ANYTHERMAL` to the corresponding local paths. The following commands use two new output directories.
+Use the [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/guides/cli) to download the pinned snapshots. Request access to [SAM3](https://huggingface.co/facebook/sam3) and sign in with `hf auth login` before downloading its weights. The commands set the paths used by the run commands.
 
 ```bash
+QWEN="$(hf download Qwen/Qwen3-VL-8B-Instruct \
+  --revision 0c351dd01ed87e9c1b53cbc748cba10e6187ff3b --quiet)"
+SAM="$(hf download facebook/sam3 \
+  --revision 3c879f39826c281e95690f02c7821c4de09afae7 --exclude sam3.pt --quiet)"
+ANYTHERMAL="$(hf download theairlabcmu/AnyThermal \
+  config.json preprocessor_config.json model.safetensors \
+  --revision 76742480d895aa78754a705e3a798e565eb9ae14 --quiet)"
+
+VOCAB="$PWD/weights/colmap/vocab_tree_faiss_flickr100K_words256K.bin"
+curl --fail --location --create-dirs --output "$VOCAB" \
+  https://github.com/colmap/colmap/releases/download/3.11.1/vocab_tree_faiss_flickr100K_words256K.bin
+```
+
+If you already have the weights, set these variables to their local paths. Keep the Qwen snapshot's revision directory name because the scorer checks it. AnyThermal inference runs on CPU by default. If its dependencies are in a separate environment, pass that environment's Python path via `--encoder-python` to `uav-reid`.
+
+### Run tracking, mapping, and Re-ID
+
+Replace the video paths with your own files. Run from the repository root and choose unused output directories. Keep the videos inside the workspace if you want the review to link to the source footage.
+
+```bash
+VIDEO_A="$PWD/data/view-a.mp4"
+VIDEO_B="$PWD/data/view-b.mp4"
+
 uav-reid-prepare \
   --video-a "$VIDEO_A" --video-b "$VIDEO_B" \
   --qwen-model "$QWEN" --sam-model "$SAM" \
   --vocab-tree "$VOCAB" --output runs/prepared
 
-uav-reid --mapped-views runs/prepared --scores runs/prepared/scorer/scores.jsonl \
+uav-reid \
+  --mapped-views runs/prepared \
+  --scores runs/prepared/scorer/scores.jsonl \
   --anythermal "$ANYTHERMAL" --output runs/stitched
 ```
 
-For reproducibility, `uav-reid-prepare` accepts `--tracklets-a` and `--tracklets-b` for saved, size-filtered canonical observation JSONL files, and `--scores` for saved Qwen scores and their adjacent `summary.json`. These inputs are verified against the prepared frames and scoring crops. The original [dataset package](datasets/README.md) remains available through Git LFS.
+You can reuse canonical size-filtered observations with `--tracklets-a` and `--tracklets-b` on `uav-reid-prepare`. To reuse confidence scores, pass `--scores` and keep its `summary.json` next to it. The saved observations and scores must match the source videos and crop provenance.
 
-Optional `--ground-truth-a` and `--ground-truth-b` on the prepare command write verified tracklet labels. To evaluate Re-ID, pass the resulting `size-filtered/view-{a,b}/evaluation/tracklets/metrics.json` files as `--view-a-labels` and `--view-b-labels` to `uav-reid`. Use `--evaluation-dataset` with matching `view-a/ground_truth.json` and `view-b/ground_truth.json` to evaluate boxes on annotated, localized frames.
+## Review the results
 
-## Output
+From the repository root, run `python -m http.server --bind 127.0.0.1 8000` and open the [interactive map review](http://127.0.0.1:8000/runs/stitched/comparison/index.html).
 
-- `registration/registration.json` and its mosaics describe the final map coordinates.
-- `comparison/index.html` shows spatial groups, including their projected trajectories. Serve the workspace over HTTP to load assets.
-- `visual-grouping/final-groups.json` gives final membership, forced assignments and unmatched singletons.
-- `visual-grouping/comparison.json` records assignment evidence and B³ scores when labels are supplied.
-- `visual-grouping/geometric-fill-reference-auto/boxes.jsonl` records backfilled boxes and their source frames. `evaluation.json` reports before and after box metrics when ground truth is supplied.
+| Output under `runs/stitched/` | Contents |
+| --- | --- |
+| `registration/registration.json` | Map coordinates and component transforms. Rendered mosaics are in the same directory. |
+| `comparison/index.html` | Projected tracklets and spatial groups. |
+| `visual-grouping/final-groups.json` | Final Re-ID membership, visual matches, and unassigned tracklets. |
+| `visual-grouping/comparison.json` | Appearance match evidence and tracklet grouping scores when labels are supplied. |
+| `visual-grouping/geometric-fill-reference-auto/boxes.jsonl` | Backfilled boxes with group IDs and source-frame provenance. |
 
-Use `python -m unittest discover -s tests` to run the repository checks.
+Ground truth is optional. For grouping metrics, pass `--ground-truth-a` and `--ground-truth-b` to `uav-reid-prepare`. Then pass the resulting `size-filtered/view-a/evaluation/tracklets/metrics.json` and `size-filtered/view-b/evaluation/tracklets/metrics.json` files under the prepared directory as `--view-a-labels` and `--view-b-labels` to `uav-reid`. For box metrics on annotated, localized frames, pass `--evaluation-dataset` pointing to a directory containing each view's `ground_truth.json` under `view-a/` and `view-b/`. The pipeline writes `evaluation.json` next to the backfilled boxes.
+
+See the [mapping method](docs/mosaic-method.md) and [frame localization guide](docs/localization.md) for implementation details. The [benchmark handoff](docs/handoff.md) documents the inputs used for the poster results. Run the repository checks with `python -m unittest discover -s tests`.
